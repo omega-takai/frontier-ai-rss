@@ -1,0 +1,76 @@
+# Frontier AI Models RSS Feed (`frontier-ai-rss`)
+
+主要フロンティアAIラボの新モデル発表・APIリリース・最先端研究記事を自動収集し、**GitHub Actions + GitHub Pages** で無料・サーバーレス配信する静的RSSフィード生成リポジトリです。
+
+APIキー（LLM課金）不要のルールベース抽出により、導入事例（Customer Stories）やIPO・人事などの一般コーポレートPRを除外し、**フロンティアモデル・機能アップデート・安全性/アライメント研究**に絞って配信します。
+
+## 収集対象ラボ
+
+| ラボ ID | 対象 | 取得元（`robots.txt` 準拠） |
+| --- | --- | --- |
+| `openai` | **OpenAI** | 公式RSS (`https://openai.com/news/rss.xml`) |
+| `anthropic` | **Anthropic** | Newsroom (`https://www.anthropic.com/news`) + Research (`https://www.anthropic.com/research`) + `sitemap.xml` |
+| `google` | **Google DeepMind & Gemini** | DeepMind公式RSS (`https://deepmind.google/blog/rss.xml`) + Gemini公式RSS (`https://blog.google/products/gemini/rss/`) |
+| `xai` | **xAI (Grok / SpaceXSI)** | 公式News (`https://spacexsi.com/news` + `sitemap.xml`) + Developer Release Notes (`https://docs.x.ai/developers/release-notes`) |
+
+## 生成されるファイル（`public/`）
+
+- **統合フィード（全ラボ横断・最大50件）**
+  - `public/feed.xml` (RSS 2.0)
+  - `public/atom.xml` (Atom 1.0)
+  - `public/feed.json` (JSON Feed 1.1)
+- **ラボ別フィード（各最大30件）**
+  - `public/feeds/{openai,anthropic,google,xai}.xml` (RSS 2.0)
+  - `public/feeds/{openai,anthropic,google,xai}.atom.xml` (Atom 1.0)
+  - `public/feeds/{openai,anthropic,google,xai}.json` (JSON Feed 1.1)
+- **一括購読・Webカタログ**
+  - `public/feeds.opml` (Feedly / Inoreader / NetNewsWire / Folo 等への一括インポート用 OPML 2.0)
+  - `public/index.html` (RSS autodiscovery 対応・ダークモード対応のフィード一覧＆最新記事プレビュー画面)
+
+## 設計のポイント
+
+1. **決定的出力（Deterministic Build）と Conditional GET 対応**
+   - `lastBuildDate` / `updated` を実行時刻ではなく「最新記事の公開日時」に固定しているため、記事に変更がなければ同一バイト列となり、GitHub Pages の `ETag` / `304 Not Modified` が有効に機能します。
+2. **壊れたフィードを配信しないガード機構**
+   - サイト構造変更などで記事が異常減少（0件化）した場合はジョブを失敗させ、前回の正常な公開フィードを保護します。
+   - デプロイ前に `xmllint --noout` と RFC 822 / RFC 3339 日付形式・絶対URL・`guid` 重複チェックを実行します。
+3. **著作権・負荷への配慮**
+   - タイトル＋元記事URL＋短い抜粋（最大280文字）のみを配信し、全文転載を行いません。
+   - ポーリングは6時間おき（毎時0分の混雑を避けた `17 */6 * * *`）、指数バックオフ付きリトライで対象サーバーへの負荷を最小限に抑えています。
+
+## ローカル実行方法（`mise` + `pnpm`）
+
+ツールバージョン（Node.js / pnpm）は [`mise.toml`](./mise.toml) で管理しています。
+
+```bash
+# mise で Node.js / pnpm を有効化して依存パッケージを導入
+mise install
+pnpm install
+
+# ライブ取得して public/ にフィード一式を生成（mise run generate でも実行可）
+pnpm run generate
+
+# xmllint + スキーマ・日付・JSON Feed バリデーション（mise run validate でも実行可）
+pnpm run validate
+
+# ユニットテスト実行（mise run test でも実行可）
+pnpm test
+```
+
+## GitHub Pages 無料ホスティング手順（パターンA-1：公式 artifact 方式）
+
+1. GitHub 上で新規 **パブリックリポジトリ**（例：`frontier-ai-rss`）を作成し、このディレクトリを `main` ブランチへ push します。
+2. リポジトリの **Settings → Pages → Build and deployment** を開き、**Source** を **`GitHub Actions`** に変更します。
+3. **Actions** タブから `Update Frontier AI RSS Feeds (Pages Artifact)` を開き、**Run workflow** で初回手動実行します。
+   - `actions/configure-pages` が公開URL（`https://<user>.github.io/<repo>` または設定済みカスタムドメイン）を自動検出し、`SITE_URL` に反映するため URL の手書き修正は不要です。
+4. デプロイ完了後、`https://omega-takai.github.io/frontier-ai-rss/` にアクセスすると一覧ページが、`https://omega-takai.github.io/frontier-ai-rss/feed.xml` で統合RSSフィードが購読可能になります。
+
+### 60日無活動自動停止への対策（任意）
+
+パブリックリポジトリでは60日間コミット等の活動がないと `schedule` ワークフローが自動無効化されます。
+- Actions 画面または `gh workflow enable update-feed.yml` でいつでも再有効化できます。
+- **Settings → Secrets and variables → Actions → Variables** に `HEARTBEAT_URL`（healthchecks.io 等の Ping URL）を登録しておくと、定期実行が止まった際に通知を受け取れます。
+
+## カスタマイズ
+
+対象ラボの追加や抽出キーワード・除外ルールの調整は [`data/sources.json`](./data/sources.json) を編集するだけで反映されます。

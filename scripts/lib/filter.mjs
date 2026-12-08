@@ -1,0 +1,130 @@
+/**
+ * Rule-based classifier & scorer for Frontier AI Model announcements and research.
+ * No API key required — deterministic, fast, and auditable.
+ */
+export function evaluateFrontierRelevance(item, filterConfig) {
+  const urlLower = item.url.toLowerCase();
+  const titleLower = item.title.toLowerCase();
+  const descLower = (item.summary || '').toLowerCase();
+  const combined = `${titleLower} ${descLower} ${(item.categories || []).join(' ').toLowerCase()}`;
+
+  // 1. Hard URL exclusions (e.g., customer case studies, IPO filings)
+  for (const sub of filterConfig.excludeUrlSubstrings || []) {
+    if (urlLower.includes(sub.toLowerCase())) {
+      return { keep: false, score: -10, matchedTags: [], reason: `excluded-url:${sub}` };
+    }
+  }
+
+  // 2. Hard title regex exclusions
+  for (const pattern of filterConfig.excludeTitleRegexes || []) {
+    const re = new RegExp(pattern, 'i');
+    if (re.test(item.title)) {
+      return { keep: false, score: -10, matchedTags: [], reason: `excluded-title:${pattern}` };
+    }
+  }
+
+  let score = 0;
+  const matchedTags = new Set();
+
+  const hasTerm = (text, term) => {
+    const t = term.toLowerCase();
+    if (/^[a-z0-9]+$/i.test(t) && t.length <= 4) {
+      return new RegExp(`\\b${escapeRegExp(t)}\\b`, 'i').test(text);
+    }
+    return text.includes(t);
+  };
+
+  for (const term of filterConfig.tier1ModelTerms || []) {
+    if (hasTerm(titleLower, term)) {
+      score += 4;
+      matchedTags.add(normalizeTag(term));
+    } else if (hasTerm(combined, term)) {
+      score += 2;
+      matchedTags.add(normalizeTag(term));
+    }
+  }
+
+  for (const term of filterConfig.tier2CapabilityTerms || []) {
+    if (hasTerm(titleLower, term)) {
+      score += 2;
+    } else if (hasTerm(combined, term)) {
+      score += 1;
+    }
+  }
+
+  for (const term of filterConfig.tier3ResearchTerms || []) {
+    if (hasTerm(titleLower, term)) {
+      score += 3;
+    } else if (hasTerm(combined, term)) {
+      score += 2;
+    }
+  }
+
+  const releaseRe = filterConfig.releaseSignalRegex
+    ? new RegExp(filterConfig.releaseSignalRegex, 'i')
+    : null;
+  const prNoiseRe = filterConfig.prNoiseRegex
+    ? new RegExp(filterConfig.prNoiseRegex, 'i')
+    : null;
+
+  const hasReleaseSignal = releaseRe ? releaseRe.test(item.title) : false;
+  if (hasReleaseSignal) {
+    score += 2;
+  }
+
+  // Penalize corporate PR / regional sales partnership posts that are not model releases
+  if (prNoiseRe && prNoiseRe.test(`${item.title} ${item.summary || ''}`) && !hasReleaseSignal) {
+    score -= 5;
+  }
+
+  // Dedicated research portals get a baseline boost
+  if (urlLower.includes('/research/')) {
+    score += 2;
+  }
+
+  const minScore = filterConfig.minScore ?? 2;
+  return {
+    keep: score >= minScore,
+    score,
+    matchedTags: [...matchedTags].slice(0, 5),
+    reason: score >= minScore ? 'matched' : 'below-threshold',
+  };
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function normalizeTag(term) {
+  const clean = term.replace(/-$/, '').trim();
+  const upperMap = {
+    gpt: 'GPT',
+    o1: 'o1',
+    o3: 'o3',
+    o4: 'o4',
+    o5: 'o5',
+    api: 'API',
+    sdk: 'SDK',
+    veo: 'Veo',
+    sora: 'Sora',
+    grok: 'Grok',
+    codex: 'Codex',
+    claude: 'Claude',
+    opus: 'Opus',
+    sonnet: 'Sonnet',
+    haiku: 'Haiku',
+    gemini: 'Gemini',
+    gemma: 'Gemma',
+    genie: 'Genie',
+    lyria: 'Lyria',
+    imagen: 'Imagen',
+    chatgpt: 'ChatGPT',
+    synthid: 'SynthID',
+    weathernext: 'WeatherNext',
+    alphagenome: 'AlphaGenome',
+    alphaproof: 'AlphaProof',
+    alphafold: 'AlphaFold',
+    antigravity: 'Antigravity',
+  };
+  return upperMap[clean.toLowerCase()] || clean;
+}

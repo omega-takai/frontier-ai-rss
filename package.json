@@ -1,0 +1,21 @@
+{
+  "name": "frontier-ai-rss",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automated RSS 2.0 / Atom 1.0 / JSON Feed aggregator for Frontier AI Models (OpenAI, Anthropic, Google DeepMind / Gemini, xAI), hosted via GitHub Actions & GitHub Pages.",
+  "type": "module",
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "validate": "node scripts/validate.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "feed": "^4.2.2"
+  }
+}

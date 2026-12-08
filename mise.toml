@@ -1,0 +1,19 @@
+[tools]
+node = "24"
+pnpm = "12.5.1"
+
+[tasks.install]
+description = "依存パッケージをインストール"
+run = "pnpm install"
+
+[tasks.generate]
+description = "RSS / Atom / JSON フィード・OPML・index.html を生成"
+run = "pnpm run generate"
+
+[tasks.validate]
+description = "xmllint・日付形式・JSON Feed・autodiscovery を検証"
+run = "pnpm run validate"
+
+[tasks.test]
+description = "ユニットテストを実行"
+run = "pnpm test"

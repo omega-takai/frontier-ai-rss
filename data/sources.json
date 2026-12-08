@@ -1,0 +1,135 @@
+{
+  "site": {
+    "title": "Frontier AI Models Feed",
+    "description": "主要フロンティアAIラボ（OpenAI・Anthropic・Google DeepMind / Gemini・xAI）の新モデル発表・技術リリース・最先端研究を自動収集するRSSフィード",
+    "language": "ja",
+    "defaultBaseUrl": "https://omega-takai.github.io/frontier-ai-rss",
+    "maxItemsCombined": 50,
+    "maxItemsPerLab": 30
+  },
+  "filter": {
+    "minScore": 2,
+    "excludeUrlSubstrings": [
+      "/business/customer-stories/",
+      "/news/ipo-close",
+      "/news/s1-sec",
+      "/news/roadshow-launch",
+      "/news/anthropic-prices-initial-public-offering",
+      "/news/public-benefit-fund"
+    ],
+    "excludeTitleRegexes": [
+      "\\b(initial public offering|form s-1|roadshow)\\b",
+      "\\bjoins (?:long-term benefit trust|our board|board of directors)\\b",
+      "\\b(end of life|retired|retirement on|deprecation)\\b"
+    ],
+    "releaseSignalRegex": "\\b(introducing|announcing|launching|is now available|now available|release|preview|open-sourcing|system card|model card|technical report|breakthrough)\\b",
+    "prNoiseRegex": "\\b(expands access|expanding ai access|expanding partnership|national partnership|accelerator program|partner network|first-of-its-kind research partnership|open call for|commitment to the)\\b",
+    "tier1ModelTerms": [
+      "gpt-", "gpt 4", "gpt 5", "o1", "o3", "o4", "o5", "codex", "sora", "dall-e", "chatgpt",
+      "claude", "opus", "sonnet", "haiku",
+      "gemini", "gemma", "genie", "alphagenome", "alphaproof", "alphafold", "weathernext", "lyria", "veo", "imagen", "synthid", "antigravity", "nano banana",
+      "grok", "aurora", "colossus"
+    ],
+    "tier2CapabilityTerms": [
+      "frontier", "model", "models", "reasoning", "extended thinking", "multimodal",
+      "agent", "agentic", "computer use", "voice", "speech", "transcribe", "live",
+      "translate", "embedding", "diffusion", "world simulation", "world model",
+      "robotics", "api", "sdk", "open-weight", "fine-tun", "context window", "token"
+    ],
+    "tier3ResearchTerms": [
+      "research", "alignment", "safety", "interpretability", "evals", "evaluations",
+      "benchmark", "formal verification", "cryptography", "post-quantum", "cyber",
+      "bioresilience", "biosecurity", "biosafety", "quantum", "honeytokens",
+      "system card", "model card", "double-blind"
+    ]
+  },
+  "labs": [
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "tagline": "GPT / o-series / Codex / Sora & Frontier Alignment Research",
+      "homepage": "https://openai.com/news",
+      "badgeColor": "#10a37f",
+      "sources": [
+        {
+          "type": "rss",
+          "url": "https://openai.com/news/rss.xml",
+          "fixture": "openai_rss.xml",
+          "label": "OpenAI News RSS"
+        }
+      ]
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "tagline": "Claude (Opus / Sonnet / Haiku), Agentic Systems & Alignment Research",
+      "homepage": "https://www.anthropic.com/news",
+      "badgeColor": "#d97757",
+      "sources": [
+        {
+          "type": "anthropic-html",
+          "url": "https://www.anthropic.com/news",
+          "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
+          "fixture": "anthropic_news.txt",
+          "sitemapFixture": "anthropic_sitemap.xml",
+          "pathPrefix": "/news/",
+          "label": "Anthropic Newsroom"
+        },
+        {
+          "type": "anthropic-html",
+          "url": "https://www.anthropic.com/research",
+          "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
+          "fixture": "anthropic_research.txt",
+          "sitemapFixture": "anthropic_sitemap.xml",
+          "pathPrefix": "/research/",
+          "label": "Anthropic Research"
+        }
+      ]
+    },
+    {
+      "id": "google",
+      "name": "Google DeepMind & Gemini",
+      "tagline": "Gemini / Gemma / Genie / Alpha-series & Frontier Science",
+      "homepage": "https://deepmind.google/blog/",
+      "badgeColor": "#4285f4",
+      "sources": [
+        {
+          "type": "rss",
+          "url": "https://deepmind.google/blog/rss.xml",
+          "fixture": "deepmind_rss_try.xml",
+          "label": "Google DeepMind Blog RSS"
+        },
+        {
+          "type": "rss",
+          "url": "https://blog.google/products/gemini/rss/",
+          "fixture": "google_gemini_rss.xml",
+          "label": "Google Gemini Blog RSS"
+        }
+      ]
+    },
+    {
+      "id": "xai",
+      "name": "xAI (Grok / SpaceXSI)",
+      "tagline": "Grok Frontier Models, Voice & Developer API Releases",
+      "homepage": "https://spacexsi.com/news",
+      "badgeColor": "#7c5cff",
+      "sources": [
+        {
+          "type": "xai-news-html",
+          "url": "https://spacexsi.com/news",
+          "sitemapUrl": "https://spacexsi.com/sitemap.xml",
+          "fixture": "spacexsi_news.txt",
+          "sitemapFixture": "spacexsi_sitemap.xml",
+          "label": "xAI / SpaceXSI Official News"
+        },
+        {
+          "type": "xai-release-notes-html",
+          "url": "https://docs.x.ai/developers/release-notes",
+          "canonicalBaseUrl": "https://docs.grok.com/developers/release-notes",
+          "fixture": "xai_docs_release_notes.txt",
+          "label": "Grok Developer Release Notes"
+        }
+      ]
+    }
+  ]
+}

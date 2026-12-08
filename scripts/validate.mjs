@@ -1,0 +1,121 @@
+import { execFileSync } from 'node:child_process';
+import { readdir, readFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as cheerio from 'cheerio';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT_DIR = resolve(__dirname, '..');
+
+const RFC822_RE =
+  /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+const RFC3339_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
+async function main() {
+  const pubDir = process.argv[2] ? resolve(process.argv[2]) : join(ROOT_DIR, 'public');
+  const feedsDir = join(pubDir, 'feeds');
+  const subFiles = await readdir(feedsDir);
+
+  const xmlFiles = [
+    join(pubDir, 'feed.xml'),
+    join(pubDir, 'atom.xml'),
+    join(pubDir, 'feeds.opml'),
+    ...subFiles.filter((f) => f.endsWith('.xml')).map((f) => join(feedsDir, f)),
+  ];
+
+  const jsonFiles = [
+    join(pubDir, 'feed.json'),
+    ...subFiles.filter((f) => f.endsWith('.json')).map((f) => join(feedsDir, f)),
+  ];
+
+  // 1. Well-formed XML check via xmllint
+  execFileSync('xmllint', ['--noout', ...xmlFiles], { stdio: 'inherit' });
+  console.log(`✓ xmllint passed for ${xmlFiles.length} XML/OPML files`);
+
+  // 2. Semantic RSS 2.0 check on public/feed.xml and per-lab RSS files
+  const rssFiles = [
+    join(pubDir, 'feed.xml'),
+    ...subFiles
+      .filter((f) => f.endsWith('.xml') && !f.endsWith('.atom.xml'))
+      .map((f) => join(feedsDir, f)),
+  ];
+
+  for (const rssFile of rssFiles) {
+    const xml = await readFile(rssFile, 'utf8');
+    const $ = cheerio.load(xml, { xmlMode: true });
+    const title = $('channel > title').first().text().trim();
+    const link = $('channel > link').first().text().trim();
+    const desc = $('channel > description').first().text().trim();
+    if (!title || !link.startsWith('http') || !desc) {
+      throw new Error(`Missing required RSS 2.0 channel elements in ${rssFile}`);
+    }
+
+    const guids = new Set();
+    const items = $('channel > item');
+    if (rssFile.endsWith('public/feed.xml') && items.length === 0) {
+      throw new Error('Combined public/feed.xml has 0 items');
+    }
+
+    items.each((_, el) => {
+      const $el = $(el);
+      const itemTitle = $el.find('title').first().text().trim();
+      const itemLink = $el.find('link').first().text().trim();
+      const guid = $el.find('guid').first().text().trim();
+      const pubDate = $el.find('pubDate').first().text().trim();
+
+      if (!itemTitle) throw new Error(`Empty item <title> in ${rssFile}`);
+      if (!itemLink.startsWith('https://') && !itemLink.startsWith('http://')) {
+        throw new Error(`Non-absolute item <link> "${itemLink}" in ${rssFile}`);
+      }
+      if (!guid) throw new Error(`Missing <guid> in ${rssFile}`);
+      if (guids.has(guid)) throw new Error(`Duplicate <guid> "${guid}" in ${rssFile}`);
+      guids.add(guid);
+
+      if (!RFC822_RE.test(pubDate)) {
+        throw new Error(`Invalid RFC 822 <pubDate> "${pubDate}" in ${rssFile}`);
+      }
+    });
+  }
+  console.log(`✓ RSS 2.0 schema & RFC 822 date checks passed (${rssFiles.length} files)`);
+
+  // 3. Semantic Atom 1.0 check
+  const atomXml = await readFile(join(pubDir, 'atom.xml'), 'utf8');
+  const $atom = cheerio.load(atomXml, { xmlMode: true });
+  const feedUpdated = $atom('feed > updated').first().text().trim();
+  if (!RFC3339_RE.test(feedUpdated)) {
+    throw new Error(`Invalid RFC 3339 <updated> "${feedUpdated}" in atom.xml`);
+  }
+  console.log('✓ Atom 1.0 RFC 3339 check passed');
+
+  // 4. JSON Feed 1.1 check (Guide §2.4)
+  for (const jf of jsonFiles) {
+    const raw = await readFile(jf, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!String(parsed.version || '').startsWith('https://jsonfeed.org/version/1')) {
+      throw new Error(`Invalid JSON Feed version in ${jf}`);
+    }
+    if (!parsed.title || !Array.isArray(parsed.items)) {
+      throw new Error(`Missing required top-level keys in ${jf}`);
+    }
+    for (const item of parsed.items) {
+      if (!item.id || (!item.content_html && !item.content_text)) {
+        throw new Error(`Invalid JSON Feed item in ${jf}`);
+      }
+    }
+  }
+  console.log(`✓ JSON Feed 1.1 checks passed (${jsonFiles.length} files)`);
+
+  // 5. HTML autodiscovery check
+  const html = await readFile(join(pubDir, 'index.html'), 'utf8');
+  const $html = cheerio.load(html);
+  const rssAlt = $html('link[rel="alternate"][type="application/rss+xml"]');
+  if (rssAlt.length < 2) {
+    throw new Error('index.html is missing RSS autodiscovery <link rel="alternate"> tags');
+  }
+  console.log(`✓ index.html autodiscovery check passed (${rssAlt.length} RSS alternate links)`);
+}
+
+main().catch((err) => {
+  console.error('[validate] Validation failed:', err);
+  process.exitCode = 1;
+});

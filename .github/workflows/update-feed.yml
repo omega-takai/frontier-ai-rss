@@ -1,0 +1,88 @@
+name: Update Frontier AI RSS Feeds (Pages Artifact)
+
+on:
+  schedule:
+    # 6時間おき（毎時0分の混雑・ドロップを避けて17分に実行: 06:17 / 12:17 / 18:17 / 00:17 UTC）
+    - cron: '17 */6 * * *'
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'data/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'mise.toml'
+      - '.github/workflows/update-feed.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同時実行を直列化（後勝ちキャンセルせず順番に完走させる）
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js & pnpm via mise
+        uses: jdx/mise-action@v5
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Pages の最終公開URL（https://<user>.github.io/<repo> またはカスタムドメイン）を自動取得
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Generate RSS / Atom / JSON feeds, OPML & index.html
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: pnpm run generate
+
+      - name: Validate XML (xmllint), RFC 822/3339 dates & JSON Feed
+        run: |
+          if ! command -v xmllint >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y libxml2-utils
+          fi
+          pnpm run validate
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      # 任意: Repository Variables に HEARTBEAT_URL (healthchecks.io 等) を設定すると60日無活動停止を監視可能
+      - name: Ping optional heartbeat URL
+        if: success() && vars.HEARTBEAT_URL != ''
+        env:
+          HEARTBEAT_URL: ${{ vars.HEARTBEAT_URL }}
+        run: curl -fsS -m 10 --retry 2 "$HEARTBEAT_URL" >/dev/null
