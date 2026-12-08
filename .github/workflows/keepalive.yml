@@ -1,0 +1,28 @@
+name: Keepalive Scheduled Workflows
+
+on:
+  schedule:
+    # 毎月1日・15日の 05:23 UTC に60日無活動タイマーをリセット（毎時0分の混雑を避けて23分に実行）
+    - cron: '23 5 1,15 * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refresh 60-day inactivity timer for scheduled workflows
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow enable update-feed.yml
+          gh workflow enable keepalive.yml
+          echo "Successfully refreshed 60-day inactivity timer for update-feed.yml and keepalive.yml"

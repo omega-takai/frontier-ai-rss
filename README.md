@@ -66,11 +66,11 @@ pnpm test
    - `actions/configure-pages` が公開URL（`https://<user>.github.io/<repo>` または設定済みカスタムドメイン）を自動検出し、`SITE_URL` に反映するため URL の手書き修正は不要です。
 4. デプロイ完了後、`https://omega-takai.github.io/frontier-ai-rss/` にアクセスすると一覧ページが、`https://omega-takai.github.io/frontier-ai-rss/feed.xml` で統合RSSフィードが購読可能になります。
 
-### 60日無活動自動停止への対策（任意）
+### 60日無活動自動停止への対策
 
-パブリックリポジトリでは60日間コミット等の活動がないと `schedule` ワークフローが自動無効化されます。
-- Actions 画面または `gh workflow enable update-feed.yml` でいつでも再有効化できます。
-- **Settings → Secrets and variables → Actions → Variables** に `HEARTBEAT_URL`（healthchecks.io 等の Ping URL）を登録しておくと、定期実行が止まった際に通知を受け取れます。
+パブリックリポジトリでは60日間リポジトリ活動がないと `schedule` ワークフローが自動無効化されます。本リポジトリでは以下の対策を組み込み済みです。
+- **自動タイマー延長（[`.github/workflows/keepalive.yml`](./.github/workflows/keepalive.yml)）**：毎月1日・15日に GitHub CLI（`gh workflow enable`）経由で `update-feed.yml` と `keepalive.yml` の有効状態をリフレッシュし、ダミーコミットで Git 履歴を汚さずに60日タイマーをリセットします。
+- **外部死活監視（任意）**：**Settings → Secrets and variables → Actions → Variables** に `HEARTBEAT_URL`（healthchecks.io 等の Ping URL）を登録しておくと、万が一の定期実行ドロップ・停止時にも通知を受け取れます。
 
 ## カスタマイズ
 
