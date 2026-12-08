@@ -1,18 +1,19 @@
 import * as cheerio from 'cheerio';
+import { sanitizePlainText } from './text.mjs';
 
 const MAX_SUMMARY_LENGTH = 280;
 
 /**
- * Normalize whitespace and strip HTML tags into a concise, safe plain-text excerpt
- * (respecting Guide §2.3 & §4.2: title + link + short excerpt, avoiding full-text redistribution).
+ * Normalize whitespace, strip HTML tags, decode double-escaped entities, and remove illegal control chars.
  */
 export function decodeEntities(rawText) {
   if (!rawText) return '';
-  let text = cheerio.load(`<div>${rawText}</div>`)('div').text();
-  if (text.includes('&#') || /&(?:amp|quot|apos|rsquo|lsquo|ldquo|rdquo|ndash|mdash);/i.test(text)) {
+  const cleanedRaw = sanitizePlainText(rawText);
+  let text = cheerio.load(`<div>${cleanedRaw}</div>`)('div').text();
+  if (text.includes('&#') || /&(?:amp|quot|apos|rsquo|lsquo|ldquo|rdquo|ndash|mdash|lt|gt);/i.test(text)) {
     text = cheerio.load(`<div>${text}</div>`)('div').text();
   }
-  return text.replace(/\s+/g, ' ').trim();
+  return sanitizePlainText(text);
 }
 
 export function cleanExcerpt(rawHtmlOrText, fallbackText = '') {
@@ -75,7 +76,7 @@ export function parseXmlFeed(xmlText, { baseUrl, lab }) {
   if (isAtom) {
     $('feed > entry').each((_, el) => {
       const $el = $(el);
-      const title = $el.find('title').first().text().replace(/\s+/g, ' ').trim();
+      const title = decodeEntities($el.find('title').first().text());
       const linkHref =
         $el.find('link[rel="alternate"]').attr('href') ||
         $el.find('link').first().attr('href') ||
@@ -122,9 +123,10 @@ export function parseXmlFeed(xmlText, { baseUrl, lab }) {
     if (!title || !url || !publishedAt) return;
 
     const rawDesc = $el.find('description').first().text();
+    const hasExplicitSummary = Boolean(cleanExcerpt(rawDesc, ''));
     const categories = $el
       .find('category')
-      .map((__, c) => $(c).text().trim())
+      .map((__, c) => sanitizePlainText($(c).text()))
       .get()
       .filter(Boolean);
 
@@ -138,6 +140,7 @@ export function parseXmlFeed(xmlText, { baseUrl, lab }) {
       url,
       title,
       summary: cleanExcerpt(rawDesc, `${lab.name}公式ブログ記事「${title}」`),
+      needsSummaryEnrichment: !hasExplicitSummary,
       publishedAt,
       categories,
       image: image ? normalizeUrl(image, baseUrl) : null,
@@ -240,14 +243,18 @@ export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', s
     if (!publishedAt) return;
 
     const defaultCategory = pathPrefix === '/research/' ? ['Research'] : [];
+    const rawImg = $block.find('img[src]').first().attr('src');
+    const inlineImage = rawImg && !rawImg.startsWith('data:') ? normalizeUrl(rawImg, baseUrl) : null;
 
     upsert({
       id: url,
       url,
-      title,
+      title: sanitizePlainText(title),
       summary: cleanExcerpt(summary, `${lab.name}: ${title}`),
+      needsSummaryEnrichment: !summary,
       publishedAt,
-      categories: [...new Set([...defaultCategory, ...categories])],
+      categories: [...new Set([...defaultCategory, ...categories])].map(sanitizePlainText).filter(Boolean),
+      image: inlineImage,
       labId: lab.id,
       labName: lab.name,
     });
@@ -320,13 +327,15 @@ export function parseXaiNewsHtml(htmlText, { baseUrl, sitemapDates = new Map(), 
 
     const existing = byUrl.get(url);
     if (!existing || title.length > existing.title.length) {
+      const cleanTitle = sanitizePlainText(title);
       byUrl.set(url, {
         id: url,
         url,
-        title,
-        summary: `${lab.name}公式ニュース: ${title}`,
+        title: cleanTitle,
+        summary: `${lab.name}公式ニュース: ${cleanTitle}`,
+        needsSummaryEnrichment: true,
         publishedAt,
-        categories: categories.length > 0 ? categories : ['News'],
+        categories: (categories.length > 0 ? categories : ['News']).map(sanitizePlainText).filter(Boolean),
         labId: lab.id,
         labName: lab.name,
       });

@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as cheerio from 'cheerio';
+import { INVALID_CONTROL_CHARS_RE } from './lib/text.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -28,9 +29,18 @@ async function main() {
     ...subFiles.filter((f) => f.endsWith('.json')).map((f) => join(feedsDir, f)),
   ];
 
-  // 1. Well-formed XML check via xmllint
+  // 1. Check for illegal control characters before xmllint
+  for (const xf of xmlFiles) {
+    const rawXml = await readFile(xf, 'utf8');
+    if (INVALID_CONTROL_CHARS_RE.test(rawXml)) {
+      INVALID_CONTROL_CHARS_RE.lastIndex = 0;
+      throw new Error(`Illegal XML control character detected in ${xf}`);
+    }
+  }
+
+  // 2. Well-formed XML check via xmllint
   execFileSync('xmllint', ['--noout', ...xmlFiles], { stdio: 'inherit' });
-  console.log(`✓ xmllint passed for ${xmlFiles.length} XML/OPML files`);
+  console.log(`✓ xmllint & control-character checks passed for ${xmlFiles.length} XML/OPML files`);
 
   // 2. Semantic RSS 2.0 check on public/feed.xml and per-lab RSS files
   const rssFiles = [

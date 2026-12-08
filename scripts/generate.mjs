@@ -2,15 +2,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { fetchText } from './lib/http.mjs';
-import {
-  parseAnthropicHtml,
-  parseSitemapDates,
-  parseXaiNewsHtml,
-  parseXaiReleaseNotesHtml,
-  parseXmlFeed,
-} from './lib/parsers.mjs';
+import { collectSourceItems } from './lib/collect.mjs';
 import { evaluateFrontierRelevance } from './lib/filter.mjs';
+import { enrichItemsWithOgp } from './lib/ogp.mjs';
 import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from './lib/render-feeds.mjs';
 import { buildIndexHtml } from './lib/render-html.mjs';
 
@@ -18,67 +12,28 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
 
 function parseArgs(argv) {
-  const args = { fixturesDir: null, outDir: join(ROOT_DIR, 'public'), strictAllLabs: false };
+  const args = {
+    fixturesDir: null,
+    outDir: join(ROOT_DIR, 'public'),
+    cacheFile: join(ROOT_DIR, '.cache', 'ogp-cache.json'),
+    skipOgp: false,
+    strictAllLabs: false,
+  };
   for (let i = 2; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--fixtures' && argv[i + 1]) {
       args.fixturesDir = resolve(argv[++i]);
     } else if (arg === '--out' && argv[i + 1]) {
       args.outDir = resolve(argv[++i]);
+    } else if (arg === '--cache-file' && argv[i + 1]) {
+      args.cacheFile = resolve(argv[++i]);
+    } else if (arg === '--no-ogp') {
+      args.skipOgp = true;
     } else if (arg === '--strict-all-labs') {
       args.strictAllLabs = true;
     }
   }
   return args;
-}
-
-async function collectSourceItems(source, lab, { fixturesDir }) {
-  if (source.type === 'rss') {
-    const xml = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
-    return parseXmlFeed(xml, { baseUrl: source.url, lab });
-  }
-
-  if (source.type === 'anthropic-html') {
-    const [html, sitemapXml] = await Promise.all([
-      fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
-      source.sitemapUrl
-        ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
-        : Promise.resolve(''),
-    ]);
-    const sitemapDates = parseSitemapDates(sitemapXml);
-    return parseAnthropicHtml(html, {
-      baseUrl: source.url,
-      pathPrefix: source.pathPrefix || '/news/',
-      sitemapDates,
-      lab,
-    });
-  }
-
-  if (source.type === 'xai-news-html') {
-    const [html, sitemapXml] = await Promise.all([
-      fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
-      source.sitemapUrl
-        ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
-        : Promise.resolve(''),
-    ]);
-    const sitemapDates = parseSitemapDates(sitemapXml);
-    return parseXaiNewsHtml(html, {
-      baseUrl: source.url,
-      sitemapDates,
-      lab,
-    });
-  }
-
-  if (source.type === 'xai-release-notes-html') {
-    const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
-    return parseXaiReleaseNotesHtml(html, {
-      canonicalBaseUrl: source.canonicalBaseUrl || source.url,
-      lab,
-      referenceYear: new Date().getUTCFullYear(),
-    });
-  }
-
-  throw new Error(`Unknown source type: ${source.type}`);
 }
 
 async function main() {
@@ -145,8 +100,24 @@ async function main() {
 
     labItemsMap.set(lab.id, dedupedLabItems);
     allFilteredItems.push(...dedupedLabItems);
+  }
 
-    // Write per-lab feeds (RSS 2.0, Atom 1.0, JSON Feed 1.1)
+  // Enrich filtered items across all labs with OGP images & missing descriptions (cached in .cache/ogp-cache.json)
+  if (!args.fixturesDir && !args.skipOgp) {
+    const ogpStats = await enrichItemsWithOgp(allFilteredItems, {
+      cacheFile: args.cacheFile,
+      concurrency: 6,
+      maxAgeDays: 30,
+    });
+    console.log(
+      `[ogp] Enriched ${ogpStats.enrichedImages} images & ${ogpStats.enrichedSummaries} summaries ` +
+        `(fetched ${ogpStats.fetchedPages} pages, errors ${ogpStats.fetchErrors}, pruned ${ogpStats.prunedEntries} stale entries)`
+    );
+  }
+
+  // Write per-lab feeds (RSS 2.0, Atom 1.0, JSON Feed 1.1) after OGP enrichment
+  for (const lab of config.labs) {
+    const dedupedLabItems = labItemsMap.get(lab.id) || [];
     const labOutputs = buildFeedOutputs({
       title: `${lab.name} — Frontier AI Models Feed`,
       description: `${lab.name} (${lab.tagline}) の新モデル・研究リリース更新フィード`,

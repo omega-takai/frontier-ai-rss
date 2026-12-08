@@ -1,4 +1,5 @@
 import { Feed } from 'feed';
+import { escapeHtmlText, escapeXmlAttr, sanitizePlainText } from './text.mjs';
 
 const EPOCH_FALLBACK = new Date('2026-01-01T00:00:00Z');
 
@@ -10,12 +11,18 @@ export function sortAndDedupeItems(items, limit = 50) {
   for (const item of items) {
     const existing = byId.get(item.id);
     if (!existing) {
-      byId.set(item.id, item);
+      byId.set(item.id, { ...item });
       continue;
     }
-    // Prefer richer summary or higher score if duplicate URL across sub-feeds
-    if ((item.summary?.length || 0) > (existing.summary?.length || 0)) {
+    if (!existing.image && item.image) {
+      existing.image = item.image;
+    }
+    if (
+      (existing.needsSummaryEnrichment && !item.needsSummaryEnrichment) ||
+      (item.summary?.length || 0) > (existing.summary?.length || 0)
+    ) {
       existing.summary = item.summary;
+      existing.needsSummaryEnrichment = Boolean(item.needsSummaryEnrichment);
     }
     const mergedCats = new Set([...(existing.categories || []), ...(item.categories || [])]);
     existing.categories = [...mergedCats];
@@ -32,8 +39,14 @@ export function sortAndDedupeItems(items, limit = 50) {
 
 /**
  * Build deterministic RSS 2.0, Atom 1.0, and JSON Feed 1.1 strings from normalized items.
- * Note: `updated` is anchored to the latest item's publishedAt so identical inputs yield identical bytes,
- * enabling HTTP 304 Conditional GET / ETag caching on GitHub Pages.
+ *
+ * Dual-instance design (inspired by yamadashy/tech-blog-rss-feed):
+ * - `xmlFeed` (RSS 2.0 & Atom 1.0): Atom emits `<title type="html">` / `<summary type="html">` inside CDATA
+ *   and RSS readers treat `<description>` as HTML, so `<`, `>`, `&` in plain-text titles/summaries MUST be
+ *   HTML-escaped (preventing tags like `<think>` from disappearing). Attribute URLs (e.g. `<enclosure url>`)
+ *   and category labels are XML-attribute-escaped.
+ * - `jsonFeed` (JSON Feed 1.1): `title`, `summary`, `image`, and `tags` are native JSON plain strings and MUST
+ *   NOT be HTML-entity-escaped, while `content_html` remains valid escaped HTML.
  */
 export function buildFeedOutputs({
   title,
@@ -56,56 +69,97 @@ export function buildFeedOutputs({
   const latestDate = items.length > 0 ? items[0].publishedAt : EPOCH_FALLBACK;
   const year = latestDate.getUTCFullYear();
 
-  const feed = new Feed({
-    title,
-    description,
-    id: rssUrl,
-    link: canonicalLink,
-    language,
-    updated: latestDate,
-    generator: 'Frontier AI Models RSS Generator (GitHub Actions + Pages)',
-    copyright: `Aggregated links & short excerpts (${year}). Original rights belong to respective AI labs.`,
-    feedLinks: {
-      rss: rssUrl,
-      atom: atomUrl,
-      json: jsonUrl,
-    },
-    author: {
-      name: 'Frontier AI Models Feed',
-      link: `${base}/`,
-    },
-  });
+  const createBaseFeed = () =>
+    new Feed({
+      title: sanitizePlainText(title),
+      description: sanitizePlainText(description),
+      id: rssUrl,
+      link: canonicalLink,
+      language,
+      updated: latestDate,
+      generator: 'Frontier AI Models RSS Generator (GitHub Actions + Pages)',
+      copyright: `Aggregated links & short excerpts (${year}). Original rights belong to respective AI labs.`,
+      feedLinks: {
+        rss: rssUrl,
+        atom: atomUrl,
+        json: jsonUrl,
+      },
+      author: {
+        name: 'Frontier AI Models Feed',
+        link: `${base}/`,
+      },
+    });
+
+  const xmlFeed = createBaseFeed();
+  const jsonFeed = createBaseFeed();
 
   for (const item of items) {
-    const displayTitle = prefixLabName ? `[${shortLabLabel(item.labId, item.labName)}] ${item.title}` : item.title;
-    const allTags = [...new Set([shortLabLabel(item.labId, item.labName), ...(item.matchedTags || []), ...(item.categories || [])])]
-      .map(sanitizeCategoryLabel)
-      .filter(Boolean);
+    const cleanTitle = sanitizePlainText(item.title);
+    const cleanSummary = sanitizePlainText(item.summary);
+    const plainDisplayTitle = prefixLabName
+      ? `[${shortLabLabel(item.labId, item.labName)}] ${cleanTitle}`
+      : cleanTitle;
 
-    const htmlSummary = buildHtmlSummary(item, allTags);
+    const rawTags = [
+      ...new Set([shortLabLabel(item.labId, item.labName), ...(item.matchedTags || []), ...(item.categories || [])]),
+    ]
+      .map(sanitizePlainText)
+      .filter(Boolean)
+      .slice(0, 6);
 
-    feed.addItem({
-      title: displayTitle,
+    const xmlSafeCategories = rawTags.map(sanitizeXmlCategoryAttr).filter(Boolean);
+    const htmlContent = buildHtmlSummary(item, cleanTitle, cleanSummary, rawTags);
+    const cleanImageUrl = isValidHttpUrl(item.image) ? sanitizePlainText(item.image) : null;
+
+    // 1. XML instance (RSS 2.0 + Atom 1.0)
+    xmlFeed.addItem({
+      title: escapeHtmlText(plainDisplayTitle),
       id: item.id,
       link: item.url,
-      description: item.summary,
-      content: htmlSummary,
+      description: escapeHtmlText(cleanSummary),
+      content: htmlContent,
       date: item.publishedAt,
       author: [
         {
-          name: sanitizeAuthorName(item.labName),
+          name: sanitizeXmlAuthorName(item.labName),
           link: item.labHomepage || item.url,
         },
       ],
-      category: allTags.slice(0, 6).map((name) => ({ name, term: name })),
-      ...(item.image ? { image: escapeXmlAttr(item.image) } : {}),
+      category: xmlSafeCategories.map((name) => ({ name, term: name })),
+      ...(cleanImageUrl
+        ? {
+            image: {
+              url: escapeXmlAttr(cleanImageUrl),
+              type: inferImageMimeType(cleanImageUrl),
+              length: 0,
+            },
+          }
+        : {}),
+    });
+
+    // 2. JSON Feed 1.1 instance (plain unescaped strings for title, summary, image, tags)
+    jsonFeed.addItem({
+      title: plainDisplayTitle,
+      id: item.id,
+      link: item.url,
+      description: cleanSummary,
+      content: htmlContent,
+      date: item.publishedAt,
+      author: [
+        {
+          name: sanitizePlainText(item.labName),
+          link: item.labHomepage || item.url,
+        },
+      ],
+      category: rawTags.map((name) => ({ name, term: name })),
+      ...(cleanImageUrl ? { image: cleanImageUrl } : {}),
     });
   }
 
   return {
-    rss2: fixBareAmpersands(feed.rss2()),
-    atom1: fixBareAmpersands(feed.atom1()),
-    json1: feed.json1(),
+    rss2: fixBareAmpersandsOutsideCdata(xmlFeed.rss2()),
+    atom1: fixBareAmpersandsOutsideCdata(xmlFeed.atom1()),
+    json1: jsonFeed.json1(),
     latestDate,
   };
 }
@@ -118,18 +172,18 @@ export function buildOpml({ siteTitle, siteUrl, labs, updatedDate }) {
   const rfc822Date = (updatedDate || EPOCH_FALLBACK).toUTCString();
 
   const outlines = [
-    `      <outline type="rss" text="${escapeXml(siteTitle)} (All Frontier Labs)" title="${escapeXml(siteTitle)} (All Frontier Labs)" xmlUrl="${escapeXml(`${base}/feed.xml`)}" htmlUrl="${escapeXml(`${base}/`)}" />`,
+    `      <outline type="rss" text="${escapeXmlAttr(siteTitle)} (All Frontier Labs)" title="${escapeXmlAttr(siteTitle)} (All Frontier Labs)" xmlUrl="${escapeXmlAttr(`${base}/feed.xml`)}" htmlUrl="${escapeXmlAttr(`${base}/`)}" />`,
     ...labs.map((lab) => {
       const label = `${lab.name} — Frontier Models`;
-      return `      <outline type="rss" text="${escapeXml(label)}" title="${escapeXml(label)}" xmlUrl="${escapeXml(`${base}/feeds/${lab.id}.xml`)}" htmlUrl="${escapeXml(lab.homepage)}" />`;
+      return `      <outline type="rss" text="${escapeXmlAttr(label)}" title="${escapeXmlAttr(label)}" xmlUrl="${escapeXmlAttr(`${base}/feeds/${lab.id}.xml`)}" htmlUrl="${escapeXmlAttr(lab.homepage)}" />`;
     }),
   ];
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <opml version="2.0">
   <head>
-    <title>${escapeXml(siteTitle)} — OPML Subscription List</title>
-    <dateModified>${escapeXml(rfc822Date)}</dateModified>
+    <title>${escapeHtmlText(siteTitle)} — OPML Subscription List</title>
+    <dateModified>${escapeHtmlText(rfc822Date)}</dateModified>
     <docs>http://opml.org/spec2.opml</docs>
   </head>
   <body>
@@ -152,49 +206,57 @@ export function shortLabLabel(labId, fallbackName) {
   return map[labId] || fallbackName;
 }
 
-function buildHtmlSummary(item, tags) {
-  const safeSummary = escapeXml(item.summary || '');
-  const safeUrl = escapeXml(item.url);
-  const safeLab = escapeXml(item.labName);
+function buildHtmlSummary(item, cleanTitle, cleanSummary, tags) {
+  const safeSummary = escapeHtmlText(cleanSummary);
+  const safeUrl = escapeXmlAttr(item.url);
+  const safeLab = escapeHtmlText(item.labName);
+  const imageHtml =
+    isValidHttpUrl(item.image)
+      ? `<p><img src="${escapeXmlAttr(item.image)}" alt="${escapeXmlAttr(cleanTitle)}" referrerpolicy="no-referrer" /></p>`
+      : '';
   const tagBadges =
     tags.length > 0
-      ? `<p><small>Tags: ${tags.slice(0, 6).map((t) => escapeXml(t)).join(' · ')}</small></p>`
+      ? `<p><small>Tags: ${tags.map((t) => escapeHtmlText(t)).join(' · ')}</small></p>`
       : '';
-  return `<p>${safeSummary}</p>${tagBadges}<p><a href="${safeUrl}">Read official post on ${safeLab} →</a></p>`;
+  return `${imageHtml}<p>${safeSummary}</p>${tagBadges}<p><a href="${safeUrl}">Read official post on ${safeLab} →</a></p>`;
 }
 
-function escapeXml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+function sanitizeXmlCategoryAttr(str) {
+  return escapeXmlAttr(str);
 }
 
-function escapeXmlAttr(str) {
-  return escapeXml(str);
-}
-
-function sanitizeCategoryLabel(str) {
-  return String(str || '')
-    .replace(/&/g, 'and')
-    .replace(/[<>"']/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function sanitizeAuthorName(str) {
-  return String(str || '')
+function sanitizeXmlAuthorName(str) {
+  return sanitizePlainText(str)
     .replace(/&/g, 'and')
     .replace(/[<>]/g, '')
     .trim();
 }
 
-/**
- * Safety net against upstream `feed` package leaving bare `&` outside CDATA sections in XML attributes.
- */
-function fixBareAmpersands(xml) {
+function isValidHttpUrl(value) {
+  if (!value || typeof value !== 'string') return false;
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function inferImageMimeType(urlStr) {
+  try {
+    const pathname = new URL(urlStr).pathname.toLowerCase();
+    if (pathname.endsWith('.png')) return 'image/png';
+    if (pathname.endsWith('.webp')) return 'image/webp';
+    if (pathname.endsWith('.gif')) return 'image/gif';
+    if (pathname.endsWith('.svg')) return 'image/svg+xml';
+    if (pathname.endsWith('.avif')) return 'image/avif';
+  } catch {
+    // ignore URL parse error
+  }
+  return 'image/jpeg';
+}
+
+function fixBareAmpersandsOutsideCdata(xml) {
   return xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>|&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, (match) =>
     match.startsWith('<![CDATA[') ? match : '&amp;'
   );

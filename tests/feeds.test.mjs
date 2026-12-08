@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
-import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
-import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
+
+import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
+import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.mjs';
+import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
+import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -81,6 +87,93 @@ test('Rule-based frontier filter keeps model announcements & research and drops 
   assert.equal(awsCustomerCaseStudy.keep, false);
 });
 
+test('XML and JSON Feed escaping are separated cleanly and illegal control chars are stripped', async () => {
+  const dirtyText = 'Reasoning with <think>\u0000\u0007 & "tool_use"\u001F tags';
+  assert.equal(sanitizePlainText(dirtyText), 'Reasoning with <think> & "tool_use" tags');
+
+  const items = sortAndDedupeItems([
+    {
+      id: 'https://openai.com/index/reasoning-tokens',
+      url: 'https://openai.com/index/reasoning-tokens',
+      title: dirtyText,
+      summary: 'Supports <think> & <tool_call>\u0008 tokens natively.',
+      publishedAt: new Date('2026-12-05T12:00:00Z'),
+      categories: ['R&D <Frontier>'],
+      matchedTags: ['GPT'],
+      image: 'https://images.ctfassets.net/demo/hero.png?w=1600&h=900&fit=fill',
+      labId: 'openai',
+      labName: 'OpenAI',
+      labHomepage: 'https://openai.com/news',
+    },
+  ]);
+
+  const out = buildFeedOutputs({
+    title: 'Frontier <AI> & Research',
+    description: 'Feed <desc> & info',
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    rssPath: 'feed.xml',
+    atomPath: 'atom.xml',
+    jsonPath: 'feed.json',
+    items,
+    prefixLabName: true,
+  });
+
+  // 1. No illegal control characters anywhere
+  assert.equal(INVALID_CONTROL_CHARS_RE.test(out.rss2), false);
+  assert.equal(INVALID_CONTROL_CHARS_RE.test(out.atom1), false);
+
+  // 2. JSON Feed preserves clean plain-text `<think>` and `&` without HTML entity pollution
+  const parsedJson = JSON.parse(out.json1);
+  assert.equal(parsedJson.items[0].title, '[OpenAI] Reasoning with <think> & "tool_use" tags');
+  assert.equal(parsedJson.items[0].summary, 'Supports <think> & <tool_call> tokens natively.');
+  assert.equal(parsedJson.items[0].image, 'https://images.ctfassets.net/demo/hero.png?w=1600&h=900&fit=fill');
+
+  // 3. RSS 2.0 & Atom 1.0 HTML-escape `<think>` inside CDATA HTML fields so RSS/Atom readers render `<think>` visibly
+  assert.ok(out.atom1.includes('&lt;think&gt; &amp;'));
+  assert.ok(out.rss2.includes('&lt;think&gt; &amp;'));
+
+  // 4. Both RSS 2.0 and Atom 1.0 pass strict `xmllint --noout` even with `?w=1600&h=900` image URLs and `R&D <Frontier>` categories
+  const tempDir = await mkdtemp(join(tmpdir(), 'frontier-rss-test-'));
+  try {
+    const rssFile = join(tempDir, 'feed.xml');
+    const atomFile = join(tempDir, 'atom.xml');
+    await writeFile(rssFile, out.rss2, 'utf8');
+    await writeFile(atomFile, out.atom1, 'utf8');
+    execFileSync('xmllint', ['--noout', rssFile, atomFile]);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('OGP extractor resolves relative image URLs, strips URL hashes, and prunes stale cache entries', () => {
+  assert.equal(
+    canonicalOgpPageUrl('https://docs.grok.com/developers/release-notes#grok-4-7'),
+    'https://docs.grok.com/developers/release-notes'
+  );
+
+  const html = `<!doctype html><html><head>
+    <meta property="og:image" content="/assets/og-card.png?w=1200&amp;q=80">
+    <meta property="og:description" content="Introducing our newest &amp; fastest frontier model.">
+  </head><body></body></html>`;
+
+  const ogp = extractOgpFromHtml(html, 'https://example.com/blog/post-1');
+  assert.equal(ogp.image, 'https://example.com/assets/og-card.png?w=1200&q=80');
+  assert.equal(ogp.description, 'Introducing our newest & fastest frontier model.');
+
+  const nowMs = Date.UTC(2026, 11, 9);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const { entries, prunedCount } = pruneOgpCacheEntries(
+    {
+      'https://example.com/fresh': { image: 'https://example.com/a.png', fetchedAt: nowMs - 5 * dayMs },
+      'https://example.com/stale': { image: 'https://example.com/b.png', fetchedAt: nowMs - 45 * dayMs },
+    },
+    { maxAgeDays: 30, nowMs }
+  );
+  assert.equal(prunedCount, 1);
+  assert.ok(entries['https://example.com/fresh']);
+  assert.equal(entries['https://example.com/stale'], undefined);
+});
+
 test('Feed generation is deterministic (identical inputs produce byte-identical XML/JSON)', () => {
   const sampleItems = sortAndDedupeItems([
     {
@@ -100,7 +193,7 @@ test('Feed generation is deterministic (identical inputs produce byte-identical 
   const out1 = buildFeedOutputs({
     title: 'Test Feed',
     description: 'Deterministic check',
-    siteUrl: 'https://example.github.io/frontier-ai-rss',
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
     rssPath: 'feed.xml',
     atomPath: 'atom.xml',
     jsonPath: 'feed.json',
@@ -111,7 +204,7 @@ test('Feed generation is deterministic (identical inputs produce byte-identical 
   const out2 = buildFeedOutputs({
     title: 'Test Feed',
     description: 'Deterministic check',
-    siteUrl: 'https://example.github.io/frontier-ai-rss',
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
     rssPath: 'feed.xml',
     atomPath: 'atom.xml',
     jsonPath: 'feed.json',

@@ -54,6 +54,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore OGP cache
+        uses: ./.github/actions/restore-ogp-cache
+
       # Pages の最終公開URL（https://<user>.github.io/<repo> またはカスタムドメイン）を自動取得
       - name: Configure GitHub Pages
         id: pages
@@ -70,6 +73,9 @@ jobs:
             sudo apt-get update && sudo apt-get install -y libxml2-utils
           fi
           pnpm run validate
+
+      - name: Save OGP cache
+        uses: ./.github/actions/save-ogp-cache
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

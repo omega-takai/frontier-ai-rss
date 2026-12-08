@@ -24,5 +24,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh workflow enable update-feed.yml
+          gh workflow enable external-test.yml
           gh workflow enable keepalive.yml
-          echo "Successfully refreshed 60-day inactivity timer for update-feed.yml and keepalive.yml"
+          echo "Successfully refreshed 60-day inactivity timer for scheduled workflows"

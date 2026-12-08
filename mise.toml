@@ -15,5 +15,9 @@ description = "xmllint・日付形式・JSON Feed・autodiscovery を検証"
 run = "pnpm run validate"
 
 [tasks.test]
-description = "ユニットテストを実行"
-run = "pnpm test"
+description = "内部ユニットテストを実行"
+run = "pnpm run test:internal"
+
+[tasks.test-external]
+description = "外部フィード・HTML構造の死活監視テストを実行"
+run = "pnpm run test:external"

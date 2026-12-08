@@ -1,4 +1,6 @@
 node_modules/
 public/
+.cache/
+external-test-report.json
 .DS_Store
 *.log

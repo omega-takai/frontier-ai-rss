@@ -1,0 +1,13 @@
+name: 'Restore OGP Cache'
+description: 'Restore rolling OGP metadata cache (.cache/ogp-cache.json)'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Restore OGP cache
+      uses: actions/cache/restore@v6
+      with:
+        path: .cache
+        key: ${{ runner.os }}-ogp-${{ github.run_id }}
+        restore-keys: |
+          ${{ runner.os }}-ogp-

@@ -63,15 +63,21 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       const badgeColor = labColorMap[item.labId] || '#6366f1';
       const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
       const tagsHtml = tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+      const thumbHtml = item.image
+        ? `<a class="entry-thumb-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="entry-thumb" src="${esc(item.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
+        : '';
       return `
       <li class="entry-row" data-lab="${esc(item.labId)}">
-        <div class="entry-meta">
-          <span class="lab-badge" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
-          <time datetime="${esc(item.publishedAt.toISOString())}">${esc(formatShortDate(item.publishedAt))}</time>
-          <div class="tag-row">${tagsHtml}</div>
+        <div class="entry-body">
+          <div class="entry-meta">
+            <span class="lab-badge" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
+            <time datetime="${esc(item.publishedAt.toISOString())}">${esc(formatShortDate(item.publishedAt))}</time>
+            <div class="tag-row">${tagsHtml}</div>
+          </div>
+          <a class="entry-title" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
+          <p class="entry-snippet">${esc(item.summary)}</p>
         </div>
-        <a class="entry-title" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
-        <p class="entry-snippet">${esc(item.summary)}</p>
+        ${thumbHtml}
       </li>`;
     })
     .join('\n');
@@ -434,6 +440,9 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
     }
 
     .entry-row {
+      display: flex;
+      align-items: safe center;
+      gap: 16px;
       padding: 16px 18px;
       border-radius: var(--radius);
       background: var(--surface);
@@ -442,6 +451,44 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
 
     .entry-row[hidden] {
       display: none;
+    }
+
+    .entry-body {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+
+    .entry-thumb-link {
+      flex: 0 0 144px;
+      inline-size: 144px;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      overflow: clip;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+    }
+
+    .entry-thumb-link[hidden] {
+      display: none;
+    }
+
+    .entry-thumb {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: cover;
+    }
+
+    @media (max-width: 560px) {
+      .entry-row {
+        flex-direction: column-reverse;
+        align-items: stretch;
+      }
+
+      .entry-thumb-link {
+        flex: none;
+        inline-size: 100%;
+      }
     }
 
     .entry-meta {

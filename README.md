@@ -32,10 +32,16 @@ APIキー（LLM課金）不要のルールベース抽出により、導入事�
 
 1. **決定的出力（Deterministic Build）と Conditional GET 対応**
    - `lastBuildDate` / `updated` を実行時刻ではなく「最新記事の公開日時」に固定しているため、記事に変更がなければ同一バイト列となり、GitHub Pages の `ETag` / `304 Not Modified` が有効に機能します。
-2. **壊れたフィードを配信しないガード機構**
-   - サイト構造変更などで記事が異常減少（0件化）した場合はジョブを失敗させ、前回の正常な公開フィードを保護します。
-   - デプロイ前に `xmllint --noout` と RFC 822 / RFC 3339 日付形式・絶対URL・`guid` 重複チェックを実行します。
-3. **著作権・負荷への配慮**
+2. **XML / JSON Feed のエスケープ分離と不正制御文字の完全除去**
+   - RSS 2.0 / Atom 1.0（HTML解釈される CDATA）と JSON Feed 1.1（プレーンテキスト）で `Feed` インスタンスを2系統に分離し、`<think>` のようなタグ記法や `&` を含む記事タイトルでも双方のリーダーで文字化け・タグ消失なく表示します。
+   - XML パースエラーの原因となる制御文字（`U+0000`〜`U+001F` 等）や不正サロゲートを自動除去・検証します。
+3. **OGP アイキャッチ画像のローリングキャッシュ付き自動取得**
+   - 公式 RSS に画像が含まれない記事（OpenAI・Anthropic・xAI 等）でも OGP 画像（`og:image` / `twitter:image`）と不足説明文（`og:description`）を並列取得してフィード（`<enclosure>` / `image` / `content_html`）と Web 一覧に反映します。
+   - `.cache/ogp-cache.json` と GitHub Actions のローリングキャッシュ＋30日超エントリ自動掃除（Prune）により、2回目以降は新着記事のみ取得して高速に完了します。
+4. **壊れたフィードを配信しないガード機構と外部死活監視（`external-test`）の分離**
+   - サイト構造変更などで記事が異常減少した場合はジョブを失敗させ、前回の正常な公開フィードを保護します。
+   - コード品質を検証する内部ユニットテスト（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）と、各AIラボの RSS / HTML 構造変更を監視する外部テスト（[`.github/workflows/external-test.yml`](./.github/workflows/external-test.yml)）を分離。外部テスト失敗時は PR への自動コメントや GitHub Issue の自動起票（復旧時は自動クローズ）を行います。
+5. **著作権・負荷への配慮**
    - タイトル＋元記事URL＋短い抜粋（最大280文字）のみを配信し、全文転載を行いません。
    - ポーリングは6時間おき（毎時0分の混雑を避けた `17 */6 * * *`）、指数バックオフ付きリトライで対象サーバーへの負荷を最小限に抑えています。
 
@@ -54,8 +60,11 @@ pnpm run generate
 # xmllint + スキーマ・日付・JSON Feed バリデーション（mise run validate でも実行可）
 pnpm run validate
 
-# ユニットテスト実行（mise run test でも実行可）
-pnpm test
+# 内部ユニットテスト実行（mise run test でも実行可）
+pnpm run test:internal
+
+# 外部ソース死活・構造監視テスト実行（mise run test-external でも実行可）
+pnpm run test:external
 ```
 
 ## GitHub Pages 無料ホスティング手順（パターンA-1：公式 artifact 方式）
