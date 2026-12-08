@@ -23,6 +23,14 @@ export function evaluateFrontierRelevance(item, filterConfig) {
     }
   }
 
+  // 3. Category exclusions (e.g., AWS "Customer Solutions" case studies)
+  const itemCatsLower = new Set((item.categories || []).map((c) => c.toLowerCase()));
+  for (const excludedCat of filterConfig.excludeCategories || []) {
+    if (itemCatsLower.has(excludedCat.toLowerCase())) {
+      return { keep: false, score: -10, matchedTags: [], reason: `excluded-category:${excludedCat}` };
+    }
+  }
+
   let score = 0;
   const matchedTags = new Set();
 
@@ -125,6 +133,13 @@ function normalizeTag(term) {
     alphaproof: 'AlphaProof',
     alphafold: 'AlphaFold',
     antigravity: 'Antigravity',
+    'amazon nova': 'Amazon Nova',
+    nova: 'Nova',
+    chronos: 'Chronos',
+    'amazon titan': 'Amazon Titan',
+    bedrock: 'Bedrock',
+    agentcore: 'AgentCore',
+    trainium: 'Trainium',
   };
   return upperMap[clean.toLowerCase()] || clean;
 }

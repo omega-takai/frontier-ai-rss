@@ -56,6 +56,29 @@ test('Rule-based frontier filter keeps model announcements & research and drops 
     config.filter
   );
   assert.equal(ipoFiling.keep, false);
+
+  const amazonChronosRelease = evaluateFrontierRelevance(
+    {
+      title: 'Introducing Chronos-3: Steering forecasts with natural language',
+      url: 'https://www.amazon.science/blog/introducing-chronos-3-steering-forecasts-with-natural-language',
+      summary: 'Forecast steering lets time series foundation models use textual context.',
+      categories: [],
+    },
+    config.filter
+  );
+  assert.equal(amazonChronosRelease.keep, true);
+  assert.ok(amazonChronosRelease.matchedTags.includes('Chronos'));
+
+  const awsCustomerCaseStudy = evaluateFrontierRelevance(
+    {
+      title: 'How CentralSquare builds and tests software with AI-driven development',
+      url: 'https://aws.amazon.com/blogs/machine-learning/how-centralsquare-builds-and-tests-software/',
+      summary: 'Customer story using Amazon Bedrock.',
+      categories: ['Customer Solutions', 'Amazon Bedrock'],
+    },
+    config.filter
+  );
+  assert.equal(awsCustomerCaseStudy.keep, false);
 });
 
 test('Feed generation is deterministic (identical inputs produce byte-identical XML/JSON)', () => {

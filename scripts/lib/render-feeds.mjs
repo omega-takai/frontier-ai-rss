@@ -147,6 +147,7 @@ export function shortLabLabel(labId, fallbackName) {
     anthropic: 'Anthropic',
     google: 'Google DeepMind',
     xai: 'xAI',
+    amazon: 'Amazon',
   };
   return map[labId] || fallbackName;
 }

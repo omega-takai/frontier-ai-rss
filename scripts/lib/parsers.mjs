@@ -6,10 +6,18 @@ const MAX_SUMMARY_LENGTH = 280;
  * Normalize whitespace and strip HTML tags into a concise, safe plain-text excerpt
  * (respecting Guide §2.3 & §4.2: title + link + short excerpt, avoiding full-text redistribution).
  */
+export function decodeEntities(rawText) {
+  if (!rawText) return '';
+  let text = cheerio.load(`<div>${rawText}</div>`)('div').text();
+  if (text.includes('&#') || /&(?:amp|quot|apos|rsquo|lsquo|ldquo|rdquo|ndash|mdash);/i.test(text)) {
+    text = cheerio.load(`<div>${text}</div>`)('div').text();
+  }
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 export function cleanExcerpt(rawHtmlOrText, fallbackText = '') {
   if (!rawHtmlOrText) return fallbackText;
-  const $ = cheerio.load(`<div>${rawHtmlOrText}</div>`);
-  const text = $('div').text().replace(/\s+/g, ' ').trim();
+  const text = decodeEntities(rawHtmlOrText);
   if (!text) return fallbackText;
   if (text.length <= MAX_SUMMARY_LENGTH) return text;
   return `${text.slice(0, MAX_SUMMARY_LENGTH - 1).trimEnd()}…`;
@@ -103,7 +111,7 @@ export function parseXmlFeed(xmlText, { baseUrl, lab }) {
 
   $('channel > item').each((_, el) => {
     const $el = $(el);
-    const title = $el.find('title').first().text().replace(/\s+/g, ' ').trim();
+    const title = decodeEntities($el.find('title').first().text());
     const rawLink =
       $el.find('link').first().text().trim() || $el.find('guid').first().text().trim();
     const url = normalizeUrl(rawLink, baseUrl);

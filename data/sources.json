@@ -1,7 +1,7 @@
 {
   "site": {
     "title": "Frontier AI Models Feed",
-    "description": "主要フロンティアAIラボ（OpenAI・Anthropic・Google DeepMind / Gemini・xAI）の新モデル発表・技術リリース・最先端研究を自動収集するRSSフィード",
+    "description": "主要フロンティアAIラボ（OpenAI・Anthropic・Google DeepMind / Gemini・xAI・Amazon）の新モデル発表・技術リリース・最先端研究を自動収集するRSSフィード",
     "language": "ja",
     "defaultBaseUrl": "https://omega-takai.github.io/frontier-ai-rss",
     "maxItemsCombined": 50,
@@ -9,6 +9,9 @@
   },
   "filter": {
     "minScore": 2,
+    "excludeCategories": [
+      "Customer Solutions"
+    ],
     "excludeUrlSubstrings": [
       "/business/customer-stories/",
       "/news/ipo-close",
@@ -20,21 +23,23 @@
     "excludeTitleRegexes": [
       "\\b(initial public offering|form s-1|roadshow)\\b",
       "\\bjoins (?:long-term benefit trust|our board|board of directors)\\b",
-      "\\b(end of life|retired|retirement on|deprecation)\\b"
+      "\\b(end of life|retired|retirement on|deprecation)\\b",
+      "^AWS Weekly Roundup:"
     ],
     "releaseSignalRegex": "\\b(introducing|announcing|launching|is now available|now available|release|preview|open-sourcing|system card|model card|technical report|breakthrough)\\b",
     "prNoiseRegex": "\\b(expands access|expanding ai access|expanding partnership|national partnership|accelerator program|partner network|first-of-its-kind research partnership|open call for|commitment to the)\\b",
     "tier1ModelTerms": [
-      "gpt-", "gpt 4", "gpt 5", "o1", "o3", "o4", "o5", "codex", "sora", "dall-e", "chatgpt",
+      "gpt-", "gpt 4", "gpt 5", "gpt 6", "o1", "o3", "o4", "o5", "codex", "sora", "dall-e", "chatgpt",
       "claude", "opus", "sonnet", "haiku",
       "gemini", "gemma", "genie", "alphagenome", "alphaproof", "alphafold", "weathernext", "lyria", "veo", "imagen", "synthid", "antigravity", "nano banana",
-      "grok", "aurora", "colossus"
+      "grok", "aurora", "colossus",
+      "amazon nova", "nova", "chronos", "amazon titan", "trainium"
     ],
     "tier2CapabilityTerms": [
-      "frontier", "model", "models", "reasoning", "extended thinking", "multimodal",
+      "frontier", "foundation model", "foundation models", "model", "models", "reasoning", "extended thinking", "multimodal",
       "agent", "agentic", "computer use", "voice", "speech", "transcribe", "live",
       "translate", "embedding", "diffusion", "world simulation", "world model",
-      "robotics", "api", "sdk", "open-weight", "fine-tun", "context window", "token"
+      "robotics", "api", "sdk", "bedrock", "open-weight", "open weights", "post-training", "fine-tun", "context window", "token"
     ],
     "tier3ResearchTerms": [
       "research", "alignment", "safety", "interpretability", "evals", "evaluations",
@@ -128,6 +133,34 @@
           "canonicalBaseUrl": "https://docs.grok.com/developers/release-notes",
           "fixture": "xai_docs_release_notes.txt",
           "label": "Grok Developer Release Notes"
+        }
+      ]
+    },
+    {
+      "id": "amazon",
+      "name": "Amazon (Nova / AWS AI / Science)",
+      "tagline": "Amazon Nova / Chronos / Bedrock Frontier Models & Amazon Science",
+      "homepage": "https://www.amazon.science/",
+      "badgeColor": "#c86400",
+      "sources": [
+        {
+          "type": "rss",
+          "url": "https://www.amazon.science/index.rss",
+          "fixture": "amazon_science_rss.xml",
+          "label": "Amazon Science RSS"
+        },
+        {
+          "type": "rss",
+          "url": "https://aws.amazon.com/blogs/aws/category/artificial-intelligence/feed/",
+          "fixture": "aws_news_ai_rss.xml",
+          "label": "AWS News Blog (Artificial Intelligence)"
+        },
+        {
+          "type": "rss",
+          "url": "https://aws.amazon.com/blogs/machine-learning/feed/",
+          "fixture": "aws_ml_blog_rss.xml",
+          "requireTitleRegex": "\\b(amazon nova|nova [0-9]|nova act|nova sonic|nova premier|nova pro|chronos|amazon titan|foundation model|frontier|world model|is now available in amazon bedrock)\\b",
+          "label": "AWS Machine Learning Blog (Frontier Models)"
         }
       ]
     }

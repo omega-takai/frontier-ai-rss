@@ -12,6 +12,7 @@ APIキー（LLM課金）不要のルールベース抽出により、導入事�
 | `anthropic` | **Anthropic** | Newsroom (`https://www.anthropic.com/news`) + Research (`https://www.anthropic.com/research`) + `sitemap.xml` |
 | `google` | **Google DeepMind & Gemini** | DeepMind公式RSS (`https://deepmind.google/blog/rss.xml`) + Gemini公式RSS (`https://blog.google/products/gemini/rss/`) |
 | `xai` | **xAI (Grok / SpaceXSI)** | 公式News (`https://spacexsi.com/news` + `sitemap.xml`) + Developer Release Notes (`https://docs.x.ai/developers/release-notes`) |
+| `amazon` | **Amazon (Nova / AWS AI / Science)** | Amazon Science公式RSS (`https://www.amazon.science/index.rss`) + AWS News Blog AI (`https://aws.amazon.com/blogs/aws/category/artificial-intelligence/feed/`) + AWS ML Blog (`https://aws.amazon.com/blogs/machine-learning/feed/`) |
 
 ## 生成されるファイル（`public/`）
 
@@ -20,9 +21,9 @@ APIキー（LLM課金）不要のルールベース抽出により、導入事�
   - `public/atom.xml` (Atom 1.0)
   - `public/feed.json` (JSON Feed 1.1)
 - **ラボ別フィード（各最大30件）**
-  - `public/feeds/{openai,anthropic,google,xai}.xml` (RSS 2.0)
-  - `public/feeds/{openai,anthropic,google,xai}.atom.xml` (Atom 1.0)
-  - `public/feeds/{openai,anthropic,google,xai}.json` (JSON Feed 1.1)
+  - `public/feeds/{openai,anthropic,google,xai,amazon}.xml` (RSS 2.0)
+  - `public/feeds/{openai,anthropic,google,xai,amazon}.atom.xml` (Atom 1.0)
+  - `public/feeds/{openai,anthropic,google,xai,amazon}.json` (JSON Feed 1.1)
 - **一括購読・Webカタログ**
   - `public/feeds.opml` (Feedly / Inoreader / NetNewsWire / Folo 等への一括インポート用 OPML 2.0)
   - `public/index.html` (RSS autodiscovery 対応・ダークモード対応のフィード一覧＆最新記事プレビュー画面)

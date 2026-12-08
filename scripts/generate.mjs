@@ -106,8 +106,13 @@ async function main() {
     for (const source of lab.sources) {
       try {
         const extracted = await collectSourceItems(source, lab, { fixturesDir: args.fixturesDir });
-        console.log(`  ✓ [${lab.id}] ${source.label}: fetched ${extracted.length} raw items`);
-        for (const item of extracted) {
+        const sourceRe = source.requireTitleRegex ? new RegExp(source.requireTitleRegex, 'i') : null;
+        const prefiltered = sourceRe ? extracted.filter((it) => sourceRe.test(it.title)) : extracted;
+        console.log(
+          `  ✓ [${lab.id}] ${source.label}: fetched ${extracted.length} raw items` +
+            (sourceRe ? ` (${prefiltered.length} matched source title rule)` : '')
+        );
+        for (const item of prefiltered) {
           rawLabItems.push({ ...item, labHomepage: lab.homepage });
         }
       } catch (err) {
