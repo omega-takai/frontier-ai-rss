@@ -17,6 +17,7 @@ function parseArgs(argv) {
     outDir: join(ROOT_DIR, 'public'),
     cacheFile: join(ROOT_DIR, '.cache', 'ogp-cache.json'),
     skipOgp: false,
+    requireRsshub: process.env.RSSHUB_REQUIRED === '1',
     strictAllLabs: false,
   };
   for (let i = 2; i < argv.length; i++) {
@@ -29,6 +30,8 @@ function parseArgs(argv) {
       args.cacheFile = resolve(argv[++i]);
     } else if (arg === '--no-ogp') {
       args.skipOgp = true;
+    } else if (arg === '--require-rsshub') {
+      args.requireRsshub = true;
     } else if (arg === '--strict-all-labs') {
       args.strictAllLabs = true;
     }
@@ -60,11 +63,27 @@ async function main() {
 
     for (const source of lab.sources) {
       try {
-        const extracted = await collectSourceItems(source, lab, { fixturesDir: args.fixturesDir });
+        const collected = await collectSourceItems(source, lab, {
+          fixturesDir: args.fixturesDir,
+          requireRsshub: args.requireRsshub,
+        });
+        if (collected.skipped) {
+          console.log(
+            `  ↷ [${lab.id}] ${source.label}: skipped (local RSSHub sidecar not running; active in GitHub Actions)`
+          );
+          continue;
+        }
+        if (collected.recoveredFromError) {
+          console.warn(
+            `  ⚠️ [${lab.id}] ${source.label}: recovered via ${collected.via} (primary issue: ${collected.recoveredFromError})`
+          );
+        }
+
+        const extracted = collected.items;
         const sourceRe = source.requireTitleRegex ? new RegExp(source.requireTitleRegex, 'i') : null;
         const prefiltered = sourceRe ? extracted.filter((it) => sourceRe.test(it.title)) : extracted;
         console.log(
-          `  ✓ [${lab.id}] ${source.label}: fetched ${extracted.length} raw items` +
+          `  ✓ [${lab.id}] ${source.label} [${collected.via}]: fetched ${extracted.length} raw items` +
             (sourceRe ? ` (${prefiltered.length} matched source title rule)` : '')
         );
         for (const item of prefiltered) {

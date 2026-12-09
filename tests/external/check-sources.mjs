@@ -5,24 +5,32 @@ import { fileURLToPath } from 'node:url';
 import { collectSourceItems } from '../../scripts/lib/collect.mjs';
 import { evaluateFrontierRelevance } from '../../scripts/lib/filter.mjs';
 import { canonicalOgpPageUrl, fetchPageOgp } from '../../scripts/lib/ogp.mjs';
+import { fetchRsshubRouteItems, getRsshubBaseUrl, isRsshubAvailable } from '../../scripts/lib/rsshub.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '../..');
 
 /**
- * External source health & DOM/RSS structure check (`pnpm run test:external`).
+ * External source health & DOM/RSS/RSSHub structure check (`pnpm run test:external`).
  * Writes `external-test-report.json` so GitHub Actions can comment on PRs or open/close alert Issues.
  */
 async function main() {
   const reportPath = process.argv[2]
     ? resolve(process.argv[2])
     : join(ROOT_DIR, 'external-test-report.json');
+  const requireRsshub = process.env.RSSHUB_REQUIRED === '1';
+  const rsshubBaseUrl = getRsshubBaseUrl();
+  const rsshubUp = await isRsshubAvailable(rsshubBaseUrl);
 
   const config = JSON.parse(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
   const results = [];
   const maxFutureMs = Date.now() + 48 * 60 * 60 * 1000;
 
-  console.log('[external-test] Checking external RSS & HTML sources across all AI labs...');
+  console.log(
+    `[external-test] Checking external RSS, HTML & RSSHub sources across all AI labs (RSSHub ${
+      rsshubUp ? `UP at ${rsshubBaseUrl}` : 'not running locally'
+    })...`
+  );
 
   for (const lab of config.labs) {
     let labFilteredTotal = 0;
@@ -31,14 +39,19 @@ async function main() {
     for (const source of lab.sources) {
       const startedAt = Date.now();
       try {
-        const extracted = await collectSourceItems(source, lab);
+        const collected = await collectSourceItems(source, lab, { requireRsshub });
         const durationMs = Date.now() - startedAt;
 
+        if (collected.skipped) {
+          console.log(`  ↷ [${lab.id}] ${source.label}: skipped locally (RSSHub sidecar not running)`);
+          continue;
+        }
+
+        const extracted = collected.items;
         if (extracted.length === 0) {
           throw new Error('0 items extracted (possible HTML DOM or RSS structure change)');
         }
 
-        // Validate extracted item integrity
         for (const item of extracted) {
           if (!item.title) throw new Error(`Empty title on item ${item.url}`);
           if (!/^https?:\/\//i.test(item.url)) throw new Error(`Invalid URL: ${item.url}`);
@@ -60,12 +73,12 @@ async function main() {
         }
 
         console.log(
-          `  ✅ [${lab.id}] ${source.label}: ${extracted.length} raw / ${kept.length} kept (${durationMs}ms)`
+          `  ✅ [${lab.id}] ${source.label} [${collected.via}]: ${extracted.length} raw / ${kept.length} kept (${durationMs}ms)`
         );
         results.push({
           labId: lab.id,
           labName: lab.name,
-          sourceLabel: source.label,
+          sourceLabel: `${source.label} (${collected.via})`,
           sourceUrl: source.url,
           status: 'passed',
           rawCount: extracted.length,
@@ -73,6 +86,28 @@ async function main() {
           durationMs,
           error: null,
         });
+
+        // Advisory verification of configured RSSHub fallback route when sidecar is active
+        if (rsshubUp && source.rsshubFallbackRoute) {
+          const fbStart = Date.now();
+          try {
+            const fbItems = await fetchRsshubRouteItems(source.rsshubFallbackRoute, lab, {
+              canonicalSiteUrl: source.url,
+              baseUrl: rsshubBaseUrl,
+            });
+            console.log(
+              `  🛡️  [${lab.id}] RSSHub fallback ready (${source.rsshubFallbackRoute}): ${fbItems.length} items (${
+                Date.now() - fbStart
+              }ms)`
+            );
+          } catch (fbErr) {
+            console.warn(
+              `  ⚠️  [${lab.id}] RSSHub fallback route warning (${source.rsshubFallbackRoute}): ${
+                fbErr.message || fbErr
+              }`
+            );
+          }
+        }
       } catch (err) {
         const durationMs = Date.now() - startedAt;
         const message = err.message || String(err);
@@ -91,7 +126,6 @@ async function main() {
       }
     }
 
-    // Lab-level post-filter check & OGP spot check
     if (labFilteredTotal === 0) {
       results.push({
         labId: lab.id,
@@ -114,7 +148,6 @@ async function main() {
           `  🖼️  [${lab.id}] OGP check (${durationMs}ms): ${ogp.image ? 'image found' : 'reachable (no og:image)'}`
         );
       } catch (err) {
-        // OGP failure is logged as warning, does not fail primary feed health
         console.warn(`  ⚠️  [${lab.id}] OGP spot check warning on ${targetUrl}: ${err.message || err}`);
       }
     }
@@ -125,6 +158,7 @@ async function main() {
 
   const report = {
     generatedAt: new Date().toISOString(),
+    rsshubSidecarActive: rsshubUp,
     totalChecks: results.length,
     passedChecks: passedCount,
     failedChecks: failedCount,

@@ -1,0 +1,27 @@
+name: 'Wait for Self-Hosted RSSHub Service Container'
+description: 'Poll the GitHub Actions RSSHub sidecar container until /healthz responds 200 OK'
+
+inputs:
+  base-url:
+    description: 'Base URL of the RSSHub service container'
+    required: false
+    default: 'http://127.0.0.1:1200'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Wait for RSSHub readiness
+      shell: bash
+      env:
+        RSSHUB_URL: ${{ inputs.base-url }}
+      run: |
+        echo "Waiting for self-hosted RSSHub container at ${RSSHUB_URL}..."
+        for i in $(seq 1 30); do
+          if curl -fsS --max-time 3 "${RSSHUB_URL}/healthz" >/dev/null 2>&1 || curl -fsS --max-time 3 "${RSSHUB_URL}/" >/dev/null 2>&1; then
+            echo "✓ RSSHub sidecar is healthy and ready (attempt ${i})"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "✗ Timed out waiting for RSSHub sidecar at ${RSSHUB_URL}" >&2
+        exit 1

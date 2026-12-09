@@ -6,13 +6,13 @@ APIキー（LLM課金）不要のルールベース抽出により、導入事�
 
 ## 収集対象ラボ
 
-| ラボ ID | 対象 | 取得元（`robots.txt` 準拠） |
+| ラボ ID | 対象 | 取得元（`robots.txt` 準拠 ＋ Actions 内 RSSHub サイドカー連携） |
 | --- | --- | --- |
-| `openai` | **OpenAI** | 公式RSS (`https://openai.com/news/rss.xml`) |
-| `anthropic` | **Anthropic** | Newsroom (`https://www.anthropic.com/news`) + Research (`https://www.anthropic.com/research`) + `sitemap.xml` |
-| `google` | **Google DeepMind & Gemini** | DeepMind公式RSS (`https://deepmind.google/blog/rss.xml`) + Gemini公式RSS (`https://blog.google/products/gemini/rss/`) |
-| `xai` | **xAI (Grok / SpaceXSI)** | 公式News (`https://spacexsi.com/news` + `sitemap.xml`) + Developer Release Notes (`https://docs.x.ai/developers/release-notes`) |
-| `amazon` | **Amazon (Nova / AWS AI / Science)** | Amazon Science公式RSS (`https://www.amazon.science/index.rss`) + AWS News Blog AI (`https://aws.amazon.com/blogs/aws/category/artificial-intelligence/feed/`) + AWS ML Blog (`https://aws.amazon.com/blogs/machine-learning/feed/`) |
+| `openai` | **OpenAI** | 公式News RSS (`openai.com/news/rss.xml`) + Developers Blog RSS (`developers.openai.com/rss.xml`) + OpenAI Cookbook (RSSHub `/openai/cookbook`) + ChatGPT Release Notes (RSSHub `/openai/chatgpt/release-notes`) |
+| `anthropic` | **Anthropic** | Newsroom (`anthropic.com/news`) + Research (`anthropic.com/research`) + Engineering (`anthropic.com/engineering`) + Frontier Red Team (`anthropic.com/research/team/frontier-red-team`) + `sitemap.xml`（RSSHub 自動フォールバック付き） |
+| `google` | **Google DeepMind & Gemini** | DeepMind公式RSS (`deepmind.google/blog/rss.xml`) + Gemini公式RSS (`blog.google/products/gemini/rss/`) + Google Research公式RSS (`research.google/blog/rss/`) |
+| `xai` | **xAI (Grok / SpaceXSI)** | 公式News (`spacexsi.com/news` + `sitemap.xml`) + Developer Release Notes (`docs.x.ai/developers/release-notes`) |
+| `amazon` | **Amazon (Nova / AWS AI / Science)** | Amazon Science公式RSS (`amazon.science/index.rss`) + AWS News Blog AI + AWS ML Blog (Frontier Models) |
 
 ## 生成されるファイル（`public/`）
 
@@ -38,10 +38,13 @@ APIキー（LLM課金）不要のルールベース抽出により、導入事�
 3. **OGP アイキャッチ画像のローリングキャッシュ付き自動取得**
    - 公式 RSS に画像が含まれない記事（OpenAI・Anthropic・xAI 等）でも OGP 画像（`og:image` / `twitter:image`）と不足説明文（`og:description`）を並列取得してフィード（`<enclosure>` / `image` / `content_html`）と Web 一覧に反映します。
    - `.cache/ogp-cache.json` と GitHub Actions のローリングキャッシュ＋30日超エントリ自動掃除（Prune）により、2回目以降は新着記事のみ取得して高速に完了します。
-4. **壊れたフィードを配信しないガード機構と外部死活監視（`external-test`）の分離**
+4. **GitHub Actions 内セルフホスト RSSHub サイドカー連携と二重系フォールバック**
+   - 公開 RSSHub インスタンスの Cloudflare `403` やレート制限 `503` を避けるため、GitHub Actions ジョブ実行中だけ `services:` で自分専用の `diygod/rsshub:latest` コンテナを `http://127.0.0.1:1200` に起動します（常駐サーバー代ゼロ、AGPL-3.0 プロセス分離）。
+   - 公式 RSS がない `OpenAI Cookbook` や `ChatGPT Release Notes` を収集するほか、直接パーサ側で万一 DOM 変更（0件化・エラー）が発生した際の **自動フォールバック経路（`rsshubFallbackRoute`）** としても機能します（ローカルで Docker 未起動時は RSSHub 専用ルートのみ自動スキップし、ローカル開発もそのまま動作します。Docker 環境がある場合は [`docker-compose.yml`](./docker-compose.yml) でローカル起動も可能）。
+5. **壊れたフィードを配信しないガード機構と外部死活監視（`external-test`）の分離**
    - サイト構造変更などで記事が異常減少した場合はジョブを失敗させ、前回の正常な公開フィードを保護します。
    - コード品質を検証する内部ユニットテスト（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）と、各AIラボの RSS / HTML 構造変更を監視する外部テスト（[`.github/workflows/external-test.yml`](./.github/workflows/external-test.yml)）を分離。外部テスト失敗時は PR への自動コメントや GitHub Issue の自動起票（復旧時は自動クローズ）を行います。
-5. **著作権・負荷への配慮**
+6. **著作権・負荷への配慮**
    - タイトル＋元記事URL＋短い抜粋（最大280文字）のみを配信し、全文転載を行いません。
    - ポーリングは6時間おき（毎時0分の混雑を避けた `17 */6 * * *`）、指数バックオフ付きリトライで対象サーバーへの負荷を最小限に抑えています。
 

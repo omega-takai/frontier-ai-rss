@@ -14,6 +14,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'mise.toml'
       - '.github/workflows/update-feed.yml'
+      - '.github/actions/**'
 
 permissions:
   contents: read
@@ -31,6 +32,15 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    services:
+      rsshub:
+        image: diygod/rsshub:latest
+        ports:
+          - 1200:1200
+        env:
+          NODE_ENV: production
+          CACHE_TYPE: memory
+          LOGGER_LEVEL: warn
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -54,6 +64,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Wait for self-hosted RSSHub service container
+        uses: ./.github/actions/wait-for-rsshub
+
       - name: Restore OGP cache
         uses: ./.github/actions/restore-ogp-cache
 
@@ -65,6 +78,8 @@ jobs:
       - name: Generate RSS / Atom / JSON feeds, OPML & index.html
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
+          RSSHUB_BASE_URL: http://127.0.0.1:1200
+          RSSHUB_REQUIRED: '1'
         run: pnpm run generate
 
       - name: Validate XML (xmllint), RFC 822/3339 dates & JSON Feed

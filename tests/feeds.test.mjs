@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 
+import { collectSourceItems } from '../scripts/lib/collect.mjs';
 import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.mjs';
 import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
+import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.mjs';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -215,4 +218,92 @@ test('Feed generation is deterministic (identical inputs produce byte-identical 
   assert.equal(out1.rss2, out2.rss2);
   assert.equal(out1.atom1, out2.atom1);
   assert.equal(out1.json1, out2.json1);
+});
+
+test('Self-hosted RSSHub client supports pure rsshub routes and automatic primary->RSSHub fallback', async () => {
+  assert.equal(
+    buildRsshubFeedUrl('/openai/cookbook', 'http://127.0.0.1:1200'),
+    'http://127.0.0.1:1200/openai/cookbook?limit=30'
+  );
+
+  const sampleRssXml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>Mock RSSHub Feed</title>
+  <link>https://developers.openai.com/cookbook</link>
+  <description>Mock RSSHub</description>
+  <item>
+    <title>Building multi-agent workflows with Codex and MCP</title>
+    <link>https://developers.openai.com/cookbook/examples/multi-agent-codex</link>
+    <guid>https://developers.openai.com/cookbook/examples/multi-agent-codex</guid>
+    <pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>
+    <description>Step-by-step guide to agent orchestration.</description>
+  </item>
+</channel></rss>`;
+
+  const server = createServer((req, res) => {
+    if (req.url === '/healthz') {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+      return;
+    }
+    if (req.url?.startsWith('/openai/cookbook') || req.url?.startsWith('/anthropic/news')) {
+      res.writeHead(200, { 'Content-Type': 'application/rss+xml; charset=utf-8' });
+      res.end(sampleRssXml);
+      return;
+    }
+    if (req.url === '/broken-primary') {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end('<html><body>changed layout with zero matching articles</body></html>');
+      return;
+    }
+    res.writeHead(404);
+    res.end('not found');
+  });
+
+  await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  const { port } = server.address();
+  const prevBase = process.env.RSSHUB_BASE_URL;
+  process.env.RSSHUB_BASE_URL = `http://127.0.0.1:${port}`;
+  resetRsshubAvailabilityCache();
+
+  try {
+    // 1. Pure `rsshub` source
+    const pureResult = await collectSourceItems(
+      {
+        type: 'rsshub',
+        rsshubRoute: '/openai/cookbook',
+        url: 'https://developers.openai.com/cookbook',
+        label: 'OpenAI Cookbook (RSSHub)',
+      },
+      { id: 'openai', name: 'OpenAI' },
+      { requireRsshub: true }
+    );
+    assert.equal(pureResult.via, 'rsshub:/openai/cookbook');
+    assert.equal(pureResult.items.length, 1);
+    assert.equal(pureResult.items[0].title, 'Building multi-agent workflows with Codex and MCP');
+
+    // 2. Automatic fallback when primary HTML layout yields 0 items
+    const fallbackResult = await collectSourceItems(
+      {
+        type: 'anthropic-html',
+        url: `http://127.0.0.1:${port}/broken-primary`,
+        rsshubFallbackRoute: '/anthropic/news',
+        pathPrefix: '/news/',
+        label: 'Anthropic Newsroom',
+      },
+      { id: 'anthropic', name: 'Anthropic' },
+      { requireRsshub: true }
+    );
+    assert.equal(fallbackResult.via, 'rsshub-fallback:/anthropic/news');
+    assert.equal(fallbackResult.items.length, 1);
+    assert.ok(fallbackResult.recoveredFromError);
+  } finally {
+    if (prevBase === undefined) {
+      delete process.env.RSSHUB_BASE_URL;
+    } else {
+      process.env.RSSHUB_BASE_URL = prevBase;
+    }
+    resetRsshubAvailabilityCache();
+    await new Promise((resolveClose) => server.close(resolveClose));
+  }
 });

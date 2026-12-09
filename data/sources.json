@@ -30,44 +30,64 @@
     "prNoiseRegex": "\\b(expands access|expanding ai access|expanding partnership|national partnership|accelerator program|partner network|first-of-its-kind research partnership|open call for|commitment to the)\\b",
     "tier1ModelTerms": [
       "gpt-", "gpt 4", "gpt 5", "gpt 6", "o1", "o3", "o4", "o5", "codex", "sora", "dall-e", "chatgpt",
-      "claude", "opus", "sonnet", "haiku",
+      "claude", "opus", "sonnet", "haiku", "mcp",
       "gemini", "gemma", "genie", "alphagenome", "alphaproof", "alphafold", "weathernext", "lyria", "veo", "imagen", "synthid", "antigravity", "nano banana",
       "grok", "aurora", "colossus",
       "amazon nova", "nova", "chronos", "amazon titan", "trainium"
     ],
     "tier2CapabilityTerms": [
       "frontier", "foundation model", "foundation models", "model", "models", "reasoning", "extended thinking", "multimodal",
-      "agent", "agentic", "computer use", "voice", "speech", "transcribe", "live",
+      "agent", "agents", "agentic", "computer use", "voice", "speech", "transcribe", "live",
       "translate", "embedding", "diffusion", "world simulation", "world model",
-      "robotics", "api", "sdk", "bedrock", "open-weight", "open weights", "post-training", "fine-tun", "context window", "token"
+      "robotics", "api", "sdk", "bedrock", "open-weight", "open weights", "post-training", "fine-tun", "context window", "token", "tool use", "harness"
     ],
     "tier3ResearchTerms": [
       "research", "alignment", "safety", "interpretability", "evals", "evaluations",
       "benchmark", "formal verification", "cryptography", "post-quantum", "cyber",
       "bioresilience", "biosecurity", "biosafety", "quantum", "honeytokens",
-      "system card", "model card", "double-blind"
+      "system card", "model card", "double-blind", "red team", "vulnerability", "sandboxing"
     ]
   },
   "labs": [
     {
       "id": "openai",
       "name": "OpenAI",
-      "tagline": "GPT / o-series / Codex / Sora & Frontier Alignment Research",
+      "tagline": "GPT / o-series / Codex / Sora, Developer Tools & Alignment Research",
       "homepage": "https://openai.com/news",
       "badgeColor": "#10a37f",
       "sources": [
         {
           "type": "rss",
           "url": "https://openai.com/news/rss.xml",
+          "rsshubFallbackRoute": "/openai/news",
           "fixture": "openai_rss.xml",
           "label": "OpenAI News RSS"
+        },
+        {
+          "type": "rss",
+          "url": "https://developers.openai.com/rss.xml",
+          "rsshubFallbackRoute": "/openai/developers/blog",
+          "fixture": "openai_rss.xml",
+          "label": "OpenAI Developers Blog RSS"
+        },
+        {
+          "type": "rsshub",
+          "rsshubRoute": "/openai/cookbook",
+          "url": "https://developers.openai.com/cookbook",
+          "label": "OpenAI Cookbook (RSSHub)"
+        },
+        {
+          "type": "rsshub",
+          "rsshubRoute": "/openai/chatgpt/release-notes",
+          "url": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
+          "label": "ChatGPT Release Notes (RSSHub)"
         }
       ]
     },
     {
       "id": "anthropic",
       "name": "Anthropic",
-      "tagline": "Claude (Opus / Sonnet / Haiku), Agentic Systems & Alignment Research",
+      "tagline": "Claude (Opus / Sonnet / Haiku), Engineering, Red Team & Alignment Research",
       "homepage": "https://www.anthropic.com/news",
       "badgeColor": "#d97757",
       "sources": [
@@ -75,6 +95,7 @@
           "type": "anthropic-html",
           "url": "https://www.anthropic.com/news",
           "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
+          "rsshubFallbackRoute": "/anthropic/news",
           "fixture": "anthropic_news.txt",
           "sitemapFixture": "anthropic_sitemap.xml",
           "pathPrefix": "/news/",
@@ -84,17 +105,37 @@
           "type": "anthropic-html",
           "url": "https://www.anthropic.com/research",
           "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
+          "rsshubFallbackRoute": "/anthropic/research",
           "fixture": "anthropic_research.txt",
           "sitemapFixture": "anthropic_sitemap.xml",
           "pathPrefix": "/research/",
           "label": "Anthropic Research"
+        },
+        {
+          "type": "anthropic-html",
+          "url": "https://www.anthropic.com/engineering",
+          "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
+          "rsshubFallbackRoute": "/anthropic/engineering",
+          "fixture": "anthropic_research.txt",
+          "sitemapFixture": "anthropic_sitemap.xml",
+          "pathPrefix": "/research/",
+          "label": "Anthropic Engineering"
+        },
+        {
+          "type": "anthropic-html",
+          "url": "https://www.anthropic.com/research/team/frontier-red-team",
+          "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
+          "fixture": "anthropic_research.txt",
+          "sitemapFixture": "anthropic_sitemap.xml",
+          "pathPrefix": "/research/",
+          "label": "Anthropic Frontier Red Team"
         }
       ]
     },
     {
       "id": "google",
       "name": "Google DeepMind & Gemini",
-      "tagline": "Gemini / Gemma / Genie / Alpha-series & Frontier Science",
+      "tagline": "Gemini / Gemma / Genie / Alpha-series & Google Research",
       "homepage": "https://deepmind.google/blog/",
       "badgeColor": "#4285f4",
       "sources": [
@@ -109,6 +150,13 @@
           "url": "https://blog.google/products/gemini/rss/",
           "fixture": "google_gemini_rss.xml",
           "label": "Google Gemini Blog RSS"
+        },
+        {
+          "type": "rss",
+          "url": "https://research.google/blog/rss/",
+          "rsshubFallbackRoute": "/google/research",
+          "fixture": "deepmind_rss_try.xml",
+          "label": "Google Research Blog RSS"
         }
       ]
     },

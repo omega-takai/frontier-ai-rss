@@ -2,7 +2,7 @@ name: External Source Health Check
 
 on:
   schedule:
-    # 毎週土曜 09:37 JST (00:37 UTC) に全ラボの公式RSS・HTML構造を定期監視
+    # 毎週土曜 09:37 JST (00:37 UTC) に全ラボの公式RSS・HTML構造・RSSHubルートを定期監視
     - cron: '37 0 * * 6'
   pull_request:
     branches: [main]
@@ -11,6 +11,7 @@ on:
       - 'scripts/**'
       - 'tests/external/**'
       - '.github/workflows/external-test.yml'
+      - '.github/actions/**'
   workflow_dispatch: {}
 
 permissions:
@@ -22,6 +23,15 @@ jobs:
   test-external:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      rsshub:
+        image: diygod/rsshub:latest
+        ports:
+          - 1200:1200
+        env:
+          NODE_ENV: production
+          CACHE_TYPE: memory
+          LOGGER_LEVEL: warn
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -45,8 +55,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Wait for self-hosted RSSHub service container
+        uses: ./.github/actions/wait-for-rsshub
+
       - name: Run external source health & structure check
         continue-on-error: true
+        env:
+          RSSHUB_BASE_URL: http://127.0.0.1:1200
+          RSSHUB_REQUIRED: '1'
         run: pnpm run test:external
 
       - name: Report results to PR comment or GitHub Issue
