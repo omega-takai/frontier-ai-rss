@@ -1,6 +1,7 @@
 import { fetchText } from './http.mjs';
 import {
   parseAnthropicHtml,
+  parseGrokPortalHtml,
   parseSitemapDates,
   parseXaiNewsHtml,
   parseXaiReleaseNotesHtml,
@@ -110,6 +111,22 @@ async function collectPrimaryItems(source, lab, { fixturesDir = null } = {}) {
       baseUrl: source.url,
       pathPrefix: source.pathPrefix || '/news/',
       sitemapDates,
+      lab,
+    });
+  }
+
+  if (source.type === 'grok-portal-html') {
+    const [html, sitemapXml] = await Promise.all([
+      fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
+      source.sitemapUrl
+        ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
+        : Promise.resolve(''),
+    ]);
+    const sitemapDates = parseSitemapDates(sitemapXml);
+    return parseGrokPortalHtml(html, {
+      baseUrl: source.url,
+      sitemapDates,
+      mode: source.mode || 'news',
       lab,
     });
   }

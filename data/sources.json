@@ -32,7 +32,7 @@
       "gpt-", "gpt 4", "gpt 5", "gpt 6", "o1", "o3", "o4", "o5", "codex", "sora", "dall-e", "chatgpt",
       "claude", "opus", "sonnet", "haiku", "mcp",
       "gemini", "gemma", "genie", "alphagenome", "alphaproof", "alphafold", "weathernext", "lyria", "veo", "imagen", "synthid", "antigravity", "nano banana",
-      "grok", "aurora", "colossus",
+      "grok build", "grok bot", "grok voice", "grok", "aurora", "colossus",
       "amazon nova", "nova", "chronos", "amazon titan", "trainium"
     ],
     "tier2CapabilityTerms": [
@@ -163,10 +163,24 @@
     {
       "id": "xai",
       "name": "xAI (Grok / SpaceXSI)",
-      "tagline": "Grok Frontier Models, Voice & Developer API Releases",
-      "homepage": "https://spacexsi.com/news",
+      "tagline": "Grok Frontier Models, Grok Build, Grok Bot, Voice & Developer API Releases",
+      "homepage": "https://grok.com/news",
       "badgeColor": "#7c5cff",
       "sources": [
+        {
+          "type": "grok-portal-html",
+          "mode": "news",
+          "url": "https://grok.com/news",
+          "sitemapUrl": "https://grok.com/sitemap.xml",
+          "label": "Grok Official News (grok.com/news)"
+        },
+        {
+          "type": "grok-portal-html",
+          "mode": "changelog",
+          "url": "https://grok.com/product/changelog",
+          "requireTitleRegex": "(\\b\\d+\\.\\d+\\.0:|grok build 2\\.0\\.5|\\bmcp\\b|\\bsandbox\\b|\\bagent harness\\b)",
+          "label": "Grok Product Changelog (Grok Build & Grok Bot)"
+        },
         {
           "type": "xai-news-html",
           "url": "https://spacexsi.com/news",

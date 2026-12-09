@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { collectSourceItems } from '../scripts/lib/collect.mjs';
 import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.mjs';
+import { parseGrokPortalHtml } from '../scripts/lib/parsers.mjs';
 import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.mjs';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.mjs';
@@ -218,6 +219,53 @@ test('Feed generation is deterministic (identical inputs produce byte-identical 
   assert.equal(out1.rss2, out2.rss2);
   assert.equal(out1.atom1, out2.atom1);
   assert.equal(out1.json1, out2.json1);
+});
+
+test('Grok portal parser extracts Grok Build announcements and versioned changelogs cleanly', () => {
+  const newsHtml = `<ul>
+    <li><a href="/news/cursor-is-now-grok-build">
+      <p><span>Grok Build</span><span>30 Nov 2026</span></p>
+      <h4>Cursor is now Grok Build</h4>
+    </a></li>
+    <li><a href="/news/post-quantum-migration-with-grok-build">
+      <time datetime="2026-12-04">4 Dec 2026</time>
+      <span>
+        <span>Grok Build</span>
+        <span>Migrate to Post-Quantum Cryptography with Grok Build</span>
+        <span>Updated security agents help teams move to post-quantum cryptography faster.</span>
+      </span>
+      <span>Read</span>
+    </a></li>
+  </ul>`;
+
+  const newsItems = parseGrokPortalHtml(newsHtml, {
+    baseUrl: 'https://grok.com/news',
+    mode: 'news',
+    lab: { id: 'xai', name: 'xAI (Grok / SpaceXSI)' },
+  });
+  assert.equal(newsItems.length, 2);
+  assert.equal(newsItems[0].title, 'Cursor is now Grok Build');
+  assert.equal(newsItems[0].publishedAt.toISOString(), '2026-11-30T00:00:00.000Z');
+  assert.deepEqual(newsItems[0].categories, ['Grok Build']);
+  assert.equal(newsItems[1].title, 'Migrate to Post-Quantum Cryptography with Grok Build');
+  assert.ok(newsItems[1].summary.includes('post-quantum cryptography'));
+
+  const changelogHtml = `<a href="/product/build/changelog#v2.0.5">
+    <time datetime="2026-11-30">Nov 30, 2026</time>
+    <span>
+      <span>Grok Build 2.0.5</span>
+      <span>Grok Build 2.0 unifies the Grok Build terminal interface</span>
+      <span>Bringing third-party models and agent harness upgrades.</span>
+    </span>
+  </a>`;
+  const clItems = parseGrokPortalHtml(changelogHtml, {
+    baseUrl: 'https://grok.com/product/changelog',
+    mode: 'changelog',
+    lab: { id: 'xai', name: 'xAI (Grok / SpaceXSI)' },
+  });
+  assert.equal(clItems.length, 1);
+  assert.equal(clItems[0].title, 'Grok Build 2.0.5: Grok Build 2.0 unifies the Grok Build terminal interface');
+  assert.deepEqual(clItems[0].categories, ['Grok Build']);
 });
 
 test('Self-hosted RSSHub client supports pure rsshub routes and automatic primary->RSSHub fallback', async () => {
