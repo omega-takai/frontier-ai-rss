@@ -13,6 +13,7 @@ import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.mjs';
 import { parseGrokPortalHtml } from '../scripts/lib/parsers.mjs';
 import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
+import { buildIndexHtml } from '../scripts/lib/render-html.mjs';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.mjs';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.mjs';
 
@@ -266,6 +267,64 @@ test('Grok portal parser extracts Grok Build announcements and versioned changel
   assert.equal(clItems.length, 1);
   assert.equal(clItems[0].title, 'Grok Build 2.0.5: Grok Build 2.0 unifies the Grok Build terminal interface');
   assert.deepEqual(clItems[0].categories, ['Grok Build']);
+});
+
+test('Index HTML groups entries into semantic date sections with divider headers', () => {
+  const items = [
+    {
+      id: 'https://openai.com/index/a',
+      url: 'https://openai.com/index/a',
+      title: 'Post A',
+      summary: 'Summary A',
+      publishedAt: new Date('2026-12-08T10:00:00Z'),
+      categories: ['Research'],
+      matchedTags: ['GPT'],
+      labId: 'openai',
+      labName: 'OpenAI',
+    },
+    {
+      id: 'https://www.anthropic.com/news/b',
+      url: 'https://www.anthropic.com/news/b',
+      title: 'Post B',
+      summary: 'Summary B',
+      publishedAt: new Date('2026-12-08T05:00:00Z'),
+      categories: ['Announcements'],
+      matchedTags: ['Claude'],
+      labId: 'anthropic',
+      labName: 'Anthropic',
+    },
+    {
+      id: 'https://grok.com/news/c',
+      url: 'https://grok.com/news/c',
+      title: 'Post C',
+      summary: 'Summary C',
+      publishedAt: new Date('2026-12-04T00:00:00Z'),
+      categories: ['Grok Build'],
+      matchedTags: ['Grok Build'],
+      labId: 'xai',
+      labName: 'xAI',
+    },
+  ];
+
+  const html = buildIndexHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs: [
+      { id: 'openai', name: 'OpenAI', tagline: 't', homepage: 'https://openai.com', badgeColor: '#10a37f' },
+      { id: 'anthropic', name: 'Anthropic', tagline: 't', homepage: 'https://anthropic.com', badgeColor: '#d97757' },
+      { id: 'xai', name: 'xAI', tagline: 't', homepage: 'https://grok.com/news', badgeColor: '#7c5cff' },
+    ],
+    labItemsMap: new Map(),
+    combinedItems: items,
+    latestDate: items[0].publishedAt,
+  });
+
+  assert.ok(html.includes('data-date="2026-12-08"'));
+  assert.ok(html.includes('2026年12月8日 (火)'));
+  assert.ok(html.includes('>2件</span>'));
+  assert.ok(html.includes('data-date="2026-12-04"'));
+  assert.ok(html.includes('2026年12月4日 (金)'));
+  assert.ok(html.includes('class="date-rule"'));
 });
 
 test('Self-hosted RSSHub client supports pure rsshub routes and automatic primary->RSSHub fallback', async () => {

@@ -58,27 +58,57 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
 
   const labColorMap = Object.fromEntries(labs.map((l) => [l.id, l.badgeColor]));
 
-  const articlesHtml = combinedItems
-    .map((item) => {
-      const badgeColor = labColorMap[item.labId] || '#6366f1';
-      const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
-      const tagsHtml = tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('');
-      const thumbHtml = item.image
-        ? `<a class="entry-thumb-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="entry-thumb" src="${esc(item.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
-        : '';
+  // Group combined items by UTC date (YYYY-MM-DD) for clear visual date sectioning
+  const groupedByDate = new Map();
+  for (const item of combinedItems) {
+    const dateKey = formatShortDate(item.publishedAt);
+    if (!groupedByDate.has(dateKey)) {
+      groupedByDate.set(dateKey, []);
+    }
+    groupedByDate.get(dateKey).push(item);
+  }
+
+  const dateSectionsHtml = [...groupedByDate.entries()]
+    .map(([dateKey, dayItems]) => {
+      const headingId = `date-${dateKey}`;
+      const humanDate = formatJapaneseDateWithWeekday(dateKey);
+      const rowsHtml = dayItems
+        .map((item) => {
+          const badgeColor = labColorMap[item.labId] || '#6366f1';
+          const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
+          const tagsHtml = tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+          const thumbHtml = item.image
+            ? `<a class="entry-thumb-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="entry-thumb" src="${esc(item.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
+            : '';
+          return `
+            <li class="entry-row" data-lab="${esc(item.labId)}">
+              <div class="entry-body">
+                <div class="entry-meta">
+                  <span class="lab-badge" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
+                  <div class="tag-row">${tagsHtml}</div>
+                </div>
+                <a class="entry-title" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
+                <p class="entry-snippet">${esc(item.summary)}</p>
+              </div>
+              ${thumbHtml}
+            </li>`;
+        })
+        .join('\n');
+
       return `
-      <li class="entry-row" data-lab="${esc(item.labId)}">
-        <div class="entry-body">
-          <div class="entry-meta">
-            <span class="lab-badge" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
-            <time datetime="${esc(item.publishedAt.toISOString())}">${esc(formatShortDate(item.publishedAt))}</time>
-            <div class="tag-row">${tagsHtml}</div>
+        <section class="date-section" data-date="${esc(dateKey)}" aria-labelledby="${esc(headingId)}">
+          <div class="date-divider">
+            <h3 class="date-heading" id="${esc(headingId)}">
+              <span class="date-marker" aria-hidden="true"></span>
+              <time datetime="${esc(dateKey)}">${esc(humanDate)}</time>
+            </h3>
+            <span class="date-rule" aria-hidden="true"></span>
+            <span class="date-count" data-date-count>${dayItems.length}件</span>
           </div>
-          <a class="entry-title" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
-          <p class="entry-snippet">${esc(item.summary)}</p>
-        </div>
-        ${thumbHtml}
-      </li>`;
+          <ul class="entry-list">
+            ${rowsHtml}
+          </ul>
+        </section>`;
     })
     .join('\n');
 
@@ -303,7 +333,7 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       color: var(--ink-muted);
     }
 
-    section {
+    main > section {
       padding-block-start: 36px;
     }
 
@@ -428,6 +458,71 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       background: var(--brand-surface);
       color: var(--brand);
       border-color: var(--brand);
+    }
+
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .date-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .date-section[hidden],
+    .date-section:not(:has(.entry-row:not([hidden]))) {
+      display: none;
+    }
+
+    .date-divider {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 5;
+      display: flex;
+      align-items: safe center;
+      gap: 12px;
+      padding-block: 8px;
+      background-color: var(--bg);
+    }
+
+    .date-heading {
+      margin: 0;
+      display: inline-flex;
+      align-items: safe center;
+      gap: 8px;
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+
+    .date-marker {
+      inline-size: 8px;
+      block-size: 8px;
+      border-radius: 50%;
+      background: var(--brand);
+      flex: 0 0 auto;
+    }
+
+    .date-rule {
+      flex: 1 1 auto;
+      block-size: 1px;
+      background: var(--border);
+    }
+
+    .date-count {
+      flex: 0 0 auto;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding-block: 2px;
+      padding-inline: 9px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      color: var(--ink-muted);
+      border: 1px solid var(--border);
     }
 
     .entry-list {
@@ -613,9 +708,9 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
         <div class="filter-bar" role="group" aria-label="AIラボ別フィルタ">
           ${filterButtonsHtml}
         </div>
-        <ul class="entry-list" id="entryList">
-          ${articlesHtml}
-        </ul>
+        <div class="timeline" id="entryTimeline">
+          ${dateSectionsHtml}
+        </div>
       </section>
     </main>
 
@@ -643,15 +738,24 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       });
 
       var pills = document.querySelectorAll('.filter-pill');
-      var rows = document.querySelectorAll('.entry-row');
+      var dateSections = document.querySelectorAll('.date-section');
       pills.forEach(function (pill) {
         pill.addEventListener('click', function () {
           var target = pill.getAttribute('data-filter');
           pills.forEach(function (p) {
             p.setAttribute('aria-pressed', p === pill ? 'true' : 'false');
           });
-          rows.forEach(function (row) {
-            row.hidden = target !== 'all' && row.getAttribute('data-lab') !== target;
+          dateSections.forEach(function (sec) {
+            var secRows = sec.querySelectorAll('.entry-row');
+            var visibleCount = 0;
+            secRows.forEach(function (row) {
+              var show = target === 'all' || row.getAttribute('data-lab') === target;
+              row.hidden = !show;
+              if (show) visibleCount += 1;
+            });
+            sec.hidden = visibleCount === 0;
+            var badge = sec.querySelector('[data-date-count]');
+            if (badge) badge.textContent = visibleCount + '件';
           });
         });
       });
@@ -664,6 +768,15 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
 
 function formatShortDate(date) {
   return date.toISOString().slice(0, 10);
+}
+
+const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'];
+
+function formatJapaneseDateWithWeekday(yyyyMmDd) {
+  const [y, m, d] = yyyyMmDd.split('-').map(Number);
+  const utcDate = new Date(Date.UTC(y, m - 1, d));
+  const w = WEEKDAYS_JA[utcDate.getUTCDay()];
+  return `${y}年${m}月${d}日 (${w})`;
 }
 
 function esc(str) {
