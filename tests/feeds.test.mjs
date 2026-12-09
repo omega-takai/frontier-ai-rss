@@ -13,7 +13,7 @@ import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.mjs';
 import { parseAnthropicHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.mjs';
 import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
-import { buildIndexHtml } from '../scripts/lib/render-html.mjs';
+import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.mjs';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.mjs';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.mjs';
 
@@ -346,6 +346,24 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.ok(html.includes('data-date="2026-12-04"'));
   assert.ok(html.includes('2026年12月4日 (金)'));
   assert.ok(html.includes('class="date-rule"'));
+  // Initial screen (`index.html`) shows all feeds timeline without the per-lab cards grid
+  assert.equal(html.includes('<div class="lab-grid">'), false);
+  assert.ok(html.includes('href="labs/"'));
+
+  // Separate Labs screen (`labs/index.html`) renders per-lab subscription cards
+  const labsHtml = buildLabsHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs: [
+      { id: 'openai', name: 'OpenAI', tagline: 't', homepage: 'https://openai.com', badgeColor: '#10a37f' },
+      { id: 'anthropic', name: 'Anthropic', tagline: 't', homepage: 'https://anthropic.com', badgeColor: '#d97757' },
+      { id: 'xai', name: 'xAI', tagline: 't', homepage: 'https://grok.com/news', badgeColor: '#7c5cff' },
+    ],
+    labItemsMap: new Map([['openai', [items[0]]]]),
+  });
+  assert.ok(labsHtml.includes('<div class="lab-grid">'));
+  assert.ok(labsHtml.includes('aria-current="page">ラボ別フィード一覧</a>'));
+  assert.ok(labsHtml.includes('../feeds/openai.xml'));
 });
 
 test('Self-hosted RSSHub client supports pure rsshub routes and automatic primary->RSSHub fallback', async () => {

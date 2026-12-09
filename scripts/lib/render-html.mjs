@@ -1,13 +1,24 @@
 import { shortLabLabel } from './render-feeds.mjs';
 
 /**
- * Render static `public/index.html` catalog & preview page.
- * Follows modern-web-guidance (color-scheme + light-dark() with @media fallback, CSS Grid + subgrid,
- * logical properties, flex-wrap: balance, line-clamp with overflow: clip) and RSS autodiscovery spec.
+ * Shared CSS & HTML shell for both `public/index.html` (All Feeds timeline)
+ * and `public/labs/index.html` (Per-Lab Feeds directory).
+ * Follows modern-web-guidance:
+ * - `color-scheme: light dark` + `light-dark()` with `@media (prefers-color-scheme: dark)` fallback
+ * - Semantic `<nav>` with `aria-current="page"` (non-color indicator + `:focus-visible` + `forced-colors`)
+ * - CSS Grid + `subgrid`, logical properties, `flex-wrap: balance`, `:has()` date sectioning
  */
-export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combinedItems, latestDate }) {
+function renderShell({
+  pageTitle,
+  siteConfig,
+  siteUrl,
+  labs,
+  activePage,
+  rootPrefix,
+  heroExtraHtml = '',
+  mainHtml,
+}) {
   const base = siteUrl.replace(/\/$/, '');
-  const updatedIso = latestDate.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
   const autodiscoveryLinks = [
     `<link rel="alternate" type="application/rss+xml" title="${esc(siteConfig.title)} (RSS 2.0)" href="${esc(`${base}/feed.xml`)}">`,
@@ -19,98 +30,8 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
     ),
   ].join('\n  ');
 
-  const labCardsHtml = labs
-    .map((lab) => {
-      const items = labItemsMap.get(lab.id) || [];
-      const latest = items[0] ? formatShortDate(items[0].publishedAt) : '—';
-      const rssUrl = `${base}/feeds/${lab.id}.xml`;
-      const atomUrl = `${base}/feeds/${lab.id}.atom.xml`;
-      const jsonUrl = `${base}/feeds/${lab.id}.json`;
-      return `
-      <article class="lab-card" style="--lab-accent: ${esc(lab.badgeColor)}">
-        <div class="lab-card-head">
-          <span class="lab-dot" aria-hidden="true"></span>
-          <h3>${esc(lab.name)}</h3>
-          <span class="lab-count">${items.length}件</span>
-        </div>
-        <p class="lab-tagline">${esc(lab.tagline)}</p>
-        <div class="lab-meta">
-          <span>最終記事: <time>${esc(latest)}</time></span>
-          <a href="${esc(lab.homepage)}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
-        </div>
-        <div class="lab-actions">
-          <a class="btn btn-outline" href="feeds/${esc(lab.id)}.xml">RSS 2.0</a>
-          <a class="btn btn-subtle" href="feeds/${esc(lab.id)}.atom.xml">Atom</a>
-          <a class="btn btn-subtle" href="feeds/${esc(lab.id)}.json">JSON</a>
-          <button class="btn btn-copy" type="button" data-copy="${esc(rssUrl)}" aria-label="${esc(lab.name)}のRSS URLをコピー">URLコピー</button>
-        </div>
-      </article>`;
-    })
-    .join('\n');
-
-  const filterButtonsHtml = [
-    `<button class="filter-pill" type="button" data-filter="all" aria-pressed="true">すべて (${combinedItems.length})</button>`,
-    ...labs.map((lab) => {
-      const count = combinedItems.filter((i) => i.labId === lab.id).length;
-      return `<button class="filter-pill" type="button" data-filter="${esc(lab.id)}" aria-pressed="false">${esc(shortLabLabel(lab.id, lab.name))} (${count})</button>`;
-    }),
-  ].join('\n        ');
-
-  const labColorMap = Object.fromEntries(labs.map((l) => [l.id, l.badgeColor]));
-
-  // Group combined items by UTC date (YYYY-MM-DD) for clear visual date sectioning
-  const groupedByDate = new Map();
-  for (const item of combinedItems) {
-    const dateKey = formatShortDate(item.publishedAt);
-    if (!groupedByDate.has(dateKey)) {
-      groupedByDate.set(dateKey, []);
-    }
-    groupedByDate.get(dateKey).push(item);
-  }
-
-  const dateSectionsHtml = [...groupedByDate.entries()]
-    .map(([dateKey, dayItems]) => {
-      const headingId = `date-${dateKey}`;
-      const humanDate = formatJapaneseDateWithWeekday(dateKey);
-      const rowsHtml = dayItems
-        .map((item) => {
-          const badgeColor = labColorMap[item.labId] || '#6366f1';
-          const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
-          const tagsHtml = tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('');
-          const thumbHtml = item.image
-            ? `<a class="entry-thumb-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="entry-thumb" src="${esc(item.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
-            : '';
-          return `
-            <li class="entry-row" data-lab="${esc(item.labId)}">
-              <div class="entry-body">
-                <div class="entry-meta">
-                  <span class="lab-badge" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
-                  <div class="tag-row">${tagsHtml}</div>
-                </div>
-                <a class="entry-title" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
-                <p class="entry-snippet">${esc(item.summary)}</p>
-              </div>
-              ${thumbHtml}
-            </li>`;
-        })
-        .join('\n');
-
-      return `
-        <section class="date-section" data-date="${esc(dateKey)}" aria-labelledby="${esc(headingId)}">
-          <div class="date-divider">
-            <h3 class="date-heading" id="${esc(headingId)}">
-              <span class="date-marker" aria-hidden="true"></span>
-              <time datetime="${esc(dateKey)}">${esc(humanDate)}</time>
-            </h3>
-            <span class="date-rule" aria-hidden="true"></span>
-            <span class="date-count" data-date-count>${dayItems.length}件</span>
-          </div>
-          <ul class="entry-list">
-            ${rowsHtml}
-          </ul>
-        </section>`;
-    })
-    .join('\n');
+  const allHref = activePage === 'all' ? './' : `${rootPrefix}`;
+  const labsHref = activePage === 'labs' ? './' : `${rootPrefix}labs/`;
 
   return `<!doctype html>
 <html lang="ja">
@@ -118,7 +39,7 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>${esc(siteConfig.title)}</title>
+  <title>${esc(pageTitle)}</title>
   <meta name="description" content="${esc(siteConfig.description)}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e85d1f'/%3E%3Ccircle cx='10' cy='22' r='3' fill='white'/%3E%3Cpath d='M7 13a12 12 0 0 1 12 12M7 7a18 18 0 0 1 18 18' stroke='white' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
   ${autodiscoveryLinks}
@@ -200,6 +121,11 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       text-underline-offset: 3px;
     }
 
+    :focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 2px;
+    }
+
     .container {
       inline-size: min(1040px, 100%);
       margin-inline: auto;
@@ -208,8 +134,24 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
     }
 
     header.hero {
-      padding-block: 44px 28px;
+      padding-block: 28px 24px;
       border-block-end: 1px solid var(--border);
+    }
+
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: safe center;
+      justify-content: space-between;
+      gap: 12px 20px;
+      margin-block-end: 18px;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: safe center;
+      gap: 8px;
+      text-decoration: none;
     }
 
     .eyebrow {
@@ -233,18 +175,62 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       background: var(--brand);
     }
 
+    .page-nav ul {
+      list-style: none;
+      margin: 0;
+      padding: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      border-radius: 10px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: safe center;
+      min-block-size: 36px;
+      padding-block: 6px;
+      padding-inline: 14px;
+      border-radius: 7px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--ink-muted);
+      border-block-end: 2px solid transparent;
+    }
+
+    .nav-link:hover {
+      color: var(--ink);
+    }
+
+    .nav-link[aria-current="page"] {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 800;
+      border-block-end-color: var(--brand);
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+    }
+
+    @media (forced-colors: active) {
+      .nav-link[aria-current="page"] {
+        outline: 2px solid Highlight;
+      }
+    }
+
     h1 {
-      font-size: clamp(1.75rem, 4vw, 2.5rem);
+      font-size: clamp(1.65rem, 3.8vw, 2.3rem);
       line-height: 1.25;
-      margin-block: 14px 10px;
+      margin-block: 0 10px;
       text-wrap: balance;
     }
 
     .hero-desc {
-      margin-block: 0 20px;
+      margin-block: 0 18px;
       color: var(--ink-muted);
       max-inline-size: 68ch;
-      font-size: 1rem;
+      font-size: 0.98rem;
     }
 
     .primary-feed-box {
@@ -334,7 +320,7 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
     }
 
     main > section {
-      padding-block-start: 36px;
+      padding-block-start: 28px;
     }
 
     .section-head {
@@ -347,23 +333,23 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
     }
 
     h2 {
-      font-size: 1.3rem;
+      font-size: 1.25rem;
       margin: 0;
     }
 
     .lab-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
     }
 
     .lab-card {
-      grid-row: span 4;
+      grid-row: span 5;
       display: grid;
-      grid-template-rows: auto 1fr auto auto;
+      grid-template-rows: auto auto auto 1fr auto;
       grid-template-rows: subgrid;
-      row-gap: 10px;
-      padding: 18px;
+      row-gap: 12px;
+      padding: 20px;
       border-radius: var(--radius);
       background: var(--surface);
       border: 1px solid var(--border);
@@ -378,7 +364,7 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
 
     .lab-card-head h3 {
       margin: 0;
-      font-size: 1.02rem;
+      font-size: 1.05rem;
       min-inline-size: 0;
     }
 
@@ -420,6 +406,44 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       font-weight: 600;
     }
 
+    .lab-preview-list {
+      list-style: none;
+      margin: 0;
+      padding-block-start: 10px;
+      padding-inline-start: 0;
+      border-block-start: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.83rem;
+    }
+
+    .lab-preview-item {
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+      min-inline-size: 0;
+    }
+
+    .lab-preview-item time {
+      flex: 0 0 auto;
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+    }
+
+    .lab-preview-item a {
+      min-inline-size: 0;
+      overflow: clip;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+
+    .lab-preview-item a:hover {
+      color: var(--brand);
+      text-decoration: underline;
+    }
+
     .lab-actions {
       display: flex;
       flex-wrap: wrap;
@@ -437,7 +461,7 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
       flex-wrap: wrap;
       flex-wrap: balance;
       gap: 8px;
-      margin-block-end: 16px;
+      margin-block-end: 18px;
     }
 
     .filter-pill {
@@ -663,55 +687,22 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
 <body>
   <div class="container">
     <header class="hero">
-      <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Frontier AI RSS Hub</span>
-      <h1>${esc(siteConfig.title)}</h1>
-      <p class="hero-desc">${esc(siteConfig.description)}</p>
-
-      <div class="primary-feed-box">
-        <input
-          class="feed-url-input mono"
-          type="text"
-          readonly
-          aria-label="統合RSSフィードURL"
-          value="${esc(`${base}/feed.xml`)}"
-        >
-        <div class="btn-group">
-          <button class="btn btn-primary" type="button" data-copy="${esc(`${base}/feed.xml`)}">統合RSS URLをコピー</button>
-          <a class="btn btn-outline" href="feed.xml">RSS 2.0</a>
-          <a class="btn" href="atom.xml">Atom 1.0</a>
-          <a class="btn" href="feed.json">JSON Feed</a>
-          <a class="btn" href="feeds.opml" download="frontier-ai-feeds.opml">OPML一括購読</a>
-        </div>
+      <div class="top-bar">
+        <a class="brand-link" href="${esc(allHref)}">
+          <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Frontier AI RSS Hub</span>
+        </a>
+        <nav class="page-nav" aria-label="ページ切替">
+          <ul>
+            <li><a class="nav-link" href="${esc(allHref)}"${activePage === 'all' ? ' aria-current="page"' : ''}>すべてのフィード</a></li>
+            <li><a class="nav-link" href="${esc(labsHref)}"${activePage === 'labs' ? ' aria-current="page"' : ''}>ラボ別フィード一覧</a></li>
+          </ul>
+        </nav>
       </div>
-
-      <div class="status-bar">
-        <span>最新記事日時: <strong class="mono">${esc(updatedIso)}</strong></span>
-        <span>配信方式: GitHub Actions (cron) + GitHub Pages 静的配信</span>
-        <span>フィルタ: フロンティアモデル・APIリリース・先端研究抽出</span>
-      </div>
+      ${heroExtraHtml}
     </header>
 
     <main>
-      <section aria-labelledby="labs-heading">
-        <div class="section-head">
-          <h2 id="labs-heading">ラボ別フィード一覧</h2>
-        </div>
-        <div class="lab-grid">
-          ${labCardsHtml}
-        </div>
-      </section>
-
-      <section aria-labelledby="recent-heading">
-        <div class="section-head">
-          <h2 id="recent-heading">最新のフロンティアモデル・研究トピック</h2>
-        </div>
-        <div class="filter-bar" role="group" aria-label="AIラボ別フィルタ">
-          ${filterButtonsHtml}
-        </div>
-        <div class="timeline" id="entryTimeline">
-          ${dateSectionsHtml}
-        </div>
-      </section>
+      ${mainHtml}
     </main>
 
     <footer>
@@ -764,6 +755,203 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, labItemsMap, combine
 </body>
 </html>
 `;
+}
+
+/**
+ * Render `public/index.html` — Initial screen focused directly on All Feeds timeline.
+ */
+export function buildIndexHtml({ siteConfig, siteUrl, labs, combinedItems, latestDate }) {
+  const base = siteUrl.replace(/\/$/, '');
+  const updatedIso = latestDate.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+
+  const filterButtonsHtml = [
+    `<button class="filter-pill" type="button" data-filter="all" aria-pressed="true">すべて (${combinedItems.length})</button>`,
+    ...labs.map((lab) => {
+      const count = combinedItems.filter((i) => i.labId === lab.id).length;
+      return `<button class="filter-pill" type="button" data-filter="${esc(lab.id)}" aria-pressed="false">${esc(shortLabLabel(lab.id, lab.name))} (${count})</button>`;
+    }),
+  ].join('\n          ');
+
+  const labColorMap = Object.fromEntries(labs.map((l) => [l.id, l.badgeColor]));
+
+  // Group combined items by UTC date (YYYY-MM-DD) for clear visual date sectioning
+  const groupedByDate = new Map();
+  for (const item of combinedItems) {
+    const dateKey = formatShortDate(item.publishedAt);
+    if (!groupedByDate.has(dateKey)) {
+      groupedByDate.set(dateKey, []);
+    }
+    groupedByDate.get(dateKey).push(item);
+  }
+
+  const dateSectionsHtml = [...groupedByDate.entries()]
+    .map(([dateKey, dayItems]) => {
+      const headingId = `date-${dateKey}`;
+      const humanDate = formatJapaneseDateWithWeekday(dateKey);
+      const rowsHtml = dayItems
+        .map((item) => {
+          const badgeColor = labColorMap[item.labId] || '#6366f1';
+          const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
+          const tagsHtml = tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+          const thumbHtml = item.image
+            ? `<a class="entry-thumb-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="entry-thumb" src="${esc(item.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
+            : '';
+          return `
+            <li class="entry-row" data-lab="${esc(item.labId)}">
+              <div class="entry-body">
+                <div class="entry-meta">
+                  <span class="lab-badge" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
+                  <div class="tag-row">${tagsHtml}</div>
+                </div>
+                <a class="entry-title" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
+                <p class="entry-snippet">${esc(item.summary)}</p>
+              </div>
+              ${thumbHtml}
+            </li>`;
+        })
+        .join('\n');
+
+      return `
+        <section class="date-section" data-date="${esc(dateKey)}" aria-labelledby="${esc(headingId)}">
+          <div class="date-divider">
+            <h3 class="date-heading" id="${esc(headingId)}">
+              <span class="date-marker" aria-hidden="true"></span>
+              <time datetime="${esc(dateKey)}">${esc(humanDate)}</time>
+            </h3>
+            <span class="date-rule" aria-hidden="true"></span>
+            <span class="date-count" data-date-count>${dayItems.length}件</span>
+          </div>
+          <ul class="entry-list">
+            ${rowsHtml}
+          </ul>
+        </section>`;
+    })
+    .join('\n');
+
+  const heroExtraHtml = `
+      <h1>${esc(siteConfig.title)}</h1>
+      <p class="hero-desc">${esc(siteConfig.description)}</p>
+
+      <div class="primary-feed-box">
+        <input
+          class="feed-url-input mono"
+          type="text"
+          readonly
+          aria-label="統合RSSフィードURL"
+          value="${esc(`${base}/feed.xml`)}"
+        >
+        <div class="btn-group">
+          <button class="btn btn-primary" type="button" data-copy="${esc(`${base}/feed.xml`)}">統合RSS URLをコピー</button>
+          <a class="btn btn-outline" href="feed.xml">RSS 2.0</a>
+          <a class="btn" href="atom.xml">Atom 1.0</a>
+          <a class="btn" href="feed.json">JSON Feed</a>
+          <a class="btn" href="feeds.opml" download="frontier-ai-feeds.opml">OPML一括購読</a>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <span>最新記事日時: <strong class="mono">${esc(updatedIso)}</strong></span>
+        <span>6時間おき自動更新</span>
+        <a href="labs/" style="color: var(--brand); font-weight: 700;">ラボ別の個別フィードはこちら →</a>
+      </div>`;
+
+  const mainHtml = `
+      <section aria-labelledby="recent-heading">
+        <div class="section-head">
+          <h2 id="recent-heading">最新のフロンティアモデル・研究トピック</h2>
+        </div>
+        <div class="filter-bar" role="group" aria-label="AIラボ別フィルタ">
+          ${filterButtonsHtml}
+        </div>
+        <div class="timeline" id="entryTimeline">
+          ${dateSectionsHtml}
+        </div>
+      </section>`;
+
+  return renderShell({
+    pageTitle: siteConfig.title,
+    siteConfig,
+    siteUrl,
+    labs,
+    activePage: 'all',
+    rootPrefix: './',
+    heroExtraHtml,
+    mainHtml,
+  });
+}
+
+/**
+ * Render `public/labs/index.html` — Dedicated screen for Per-Lab individual feeds.
+ */
+export function buildLabsHtml({ siteConfig, siteUrl, labs, labItemsMap }) {
+  const base = siteUrl.replace(/\/$/, '');
+
+  const labCardsHtml = labs
+    .map((lab) => {
+      const items = labItemsMap.get(lab.id) || [];
+      const latest = items[0] ? formatShortDate(items[0].publishedAt) : '—';
+      const rssUrl = `${base}/feeds/${lab.id}.xml`;
+      const previewItemsHtml = items
+        .slice(0, 3)
+        .map(
+          (it) =>
+            `<li class="lab-preview-item"><time class="mono" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatShortDate(it.publishedAt).slice(5))}</time><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a></li>`
+        )
+        .join('');
+
+      return `
+      <article class="lab-card" style="--lab-accent: ${esc(lab.badgeColor)}">
+        <div class="lab-card-head">
+          <span class="lab-dot" aria-hidden="true"></span>
+          <h3>${esc(lab.name)}</h3>
+          <span class="lab-count">${items.length}件</span>
+        </div>
+        <p class="lab-tagline">${esc(lab.tagline)}</p>
+        <div class="lab-meta">
+          <span>最終記事: <time>${esc(latest)}</time></span>
+          <a href="${esc(lab.homepage)}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
+        </div>
+        <ul class="lab-preview-list" aria-label="${esc(lab.name)}の最新記事">
+          ${previewItemsHtml}
+        </ul>
+        <div class="lab-actions">
+          <a class="btn btn-outline" href="../feeds/${esc(lab.id)}.xml">RSS 2.0</a>
+          <a class="btn btn-subtle" href="../feeds/${esc(lab.id)}.atom.xml">Atom</a>
+          <a class="btn btn-subtle" href="../feeds/${esc(lab.id)}.json">JSON</a>
+          <button class="btn btn-copy" type="button" data-copy="${esc(rssUrl)}" aria-label="${esc(lab.name)}のRSS URLをコピー">URLコピー</button>
+        </div>
+      </article>`;
+    })
+    .join('\n');
+
+  const heroExtraHtml = `
+      <h1>ラボ別フィード一覧</h1>
+      <p class="hero-desc">特定のAIラボのみを個別に購読したい場合は、以下の各ラボ専用フィード（RSS 2.0 / Atom 1.0 / JSON Feed）または OPML ファイルをご利用ください。</p>
+      <div class="btn-group">
+        <a class="btn btn-primary" href="../feeds.opml" download="frontier-ai-feeds.opml">OPMLで全ラボを一括インポート</a>
+        <a class="btn" href="../">← すべてのフィード一覧へ戻る</a>
+      </div>`;
+
+  const mainHtml = `
+      <section aria-labelledby="labs-heading">
+        <div class="section-head">
+          <h2 id="labs-heading">配信中のAIラボ (${labs.length}社)</h2>
+        </div>
+        <div class="lab-grid">
+          ${labCardsHtml}
+        </div>
+      </section>`;
+
+  return renderShell({
+    pageTitle: `ラボ別フィード一覧 — ${siteConfig.title}`,
+    siteConfig,
+    siteUrl,
+    labs,
+    activePage: 'labs',
+    rootPrefix: '../',
+    heroExtraHtml,
+    mainHtml,
+  });
 }
 
 function formatShortDate(date) {

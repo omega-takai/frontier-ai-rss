@@ -115,14 +115,19 @@ async function main() {
   }
   console.log(`✓ JSON Feed 1.1 checks passed (${jsonFiles.length} files)`);
 
-  // 5. HTML autodiscovery check
-  const html = await readFile(join(pubDir, 'index.html'), 'utf8');
-  const $html = cheerio.load(html);
-  const rssAlt = $html('link[rel="alternate"][type="application/rss+xml"]');
-  if (rssAlt.length < 2) {
-    throw new Error('index.html is missing RSS autodiscovery <link rel="alternate"> tags');
+  // 5. HTML autodiscovery & multi-page navigation check
+  for (const htmlRel of ['index.html', 'labs/index.html']) {
+    const html = await readFile(join(pubDir, htmlRel), 'utf8');
+    const $html = cheerio.load(html);
+    const rssAlt = $html('link[rel="alternate"][type="application/rss+xml"]');
+    if (rssAlt.length < 2) {
+      throw new Error(`${htmlRel} is missing RSS autodiscovery <link rel="alternate"> tags`);
+    }
+    if ($html('[aria-current="page"]').length !== 1) {
+      throw new Error(`${htmlRel} must have exactly one [aria-current="page"] navigation link`);
+    }
   }
-  console.log(`✓ index.html autodiscovery check passed (${rssAlt.length} RSS alternate links)`);
+  console.log('✓ index.html & labs/index.html autodiscovery and navigation checks passed');
 }
 
 main().catch((err) => {

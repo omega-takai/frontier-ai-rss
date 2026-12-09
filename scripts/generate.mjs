@@ -6,7 +6,7 @@ import { collectSourceItems } from './lib/collect.mjs';
 import { evaluateFrontierRelevance } from './lib/filter.mjs';
 import { enrichItemsWithOgp } from './lib/ogp.mjs';
 import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from './lib/render-feeds.mjs';
-import { buildIndexHtml } from './lib/render-html.mjs';
+import { buildIndexHtml, buildLabsHtml } from './lib/render-html.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -47,7 +47,11 @@ async function main() {
   const siteUrl = (process.env.SITE_URL || config.site.defaultBaseUrl).replace(/\/$/, '');
   const outDir = args.outDir;
   const feedsDir = join(outDir, 'feeds');
-  await mkdir(feedsDir, { recursive: true });
+  const labsPageDir = join(outDir, 'labs');
+  await Promise.all([
+    mkdir(feedsDir, { recursive: true }),
+    mkdir(labsPageDir, { recursive: true }),
+  ]);
 
   const labItemsMap = new Map();
   const allFilteredItems = [];
@@ -191,9 +195,15 @@ async function main() {
     siteConfig: config.site,
     siteUrl,
     labs: config.labs,
-    labItemsMap,
     combinedItems,
     latestDate: combinedOutputs.latestDate,
+  });
+
+  const labsHtml = buildLabsHtml({
+    siteConfig: config.site,
+    siteUrl,
+    labs: config.labs,
+    labItemsMap,
   });
 
   await Promise.all([
@@ -202,6 +212,7 @@ async function main() {
     writeFile(join(outDir, 'feed.json'), combinedOutputs.json1, 'utf8'),
     writeFile(join(outDir, 'feeds.opml'), opml, 'utf8'),
     writeFile(join(outDir, 'index.html'), indexHtml, 'utf8'),
+    writeFile(join(labsPageDir, 'index.html'), labsHtml, 'utf8'),
   ]);
 
   console.log(

@@ -8,6 +8,7 @@ https://omega-takai.github.io/frontier-ai-rss/
 
 | 種別 | URL |
 | --- | --- |
+| **Web一覧ページ** | [すべてのフィード](https://omega-takai.github.io/frontier-ai-rss/) / [ラボ別フィード一覧](https://omega-takai.github.io/frontier-ai-rss/labs/) |
 | **統合フィード (全ラボ)** | [`feed.xml`](https://omega-takai.github.io/frontier-ai-rss/feed.xml) / [`atom.xml`](https://omega-takai.github.io/frontier-ai-rss/atom.xml) / [`feed.json`](https://omega-takai.github.io/frontier-ai-rss/feed.json) |
 | **OPML (一括登録)** | [`feeds.opml`](https://omega-takai.github.io/frontier-ai-rss/feeds.opml) |
 | **OpenAI** | [`feeds/openai.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/openai.xml) |
