@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { collectSourceItems } from '../scripts/lib/collect.mjs';
 import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.mjs';
-import { parseGrokPortalHtml } from '../scripts/lib/parsers.mjs';
+import { parseAnthropicHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.mjs';
 import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
 import { buildIndexHtml } from '../scripts/lib/render-html.mjs';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.mjs';
@@ -267,6 +267,27 @@ test('Grok portal parser extracts Grok Build announcements and versioned changel
   assert.equal(clItems.length, 1);
   assert.equal(clItems[0].title, 'Grok Build 2.0.5: Grok Build 2.0 unifies the Grok Build terminal interface');
   assert.deepEqual(clItems[0].categories, ['Grok Build']);
+});
+
+test('Anthropic parser captures root-level flagship model vanity URLs (/claude-*) alongside /news/*', () => {
+  const html = `<div>
+    <article>
+      <header><p><a href="/news/announcements">Announcements</a></p><time>Nov 9, 2026</time></header>
+      <a href="/claude-fable-and-mythos-5-2">
+        <h2>Introducing Claude Fable 5.2 and Claude Mythos 5.2</h2>
+        <p>Our most capable models for daunting technical work.</p>
+      </a>
+    </article>
+  </div>`;
+  const items = parseAnthropicHtml(html, {
+    baseUrl: 'https://www.anthropic.com/news',
+    pathPrefix: '/news/',
+    lab: { id: 'anthropic', name: 'Anthropic' },
+  });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, 'https://www.anthropic.com/claude-fable-and-mythos-5-2');
+  assert.equal(items[0].title, 'Introducing Claude Fable 5.2 and Claude Mythos 5.2');
+  assert.deepEqual(items[0].categories, ['Announcements']);
 });
 
 test('Index HTML groups entries into semantic date sections with divider headers', () => {

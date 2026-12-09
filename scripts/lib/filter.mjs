@@ -125,6 +125,8 @@ function normalizeTag(term) {
     opus: 'Opus',
     sonnet: 'Sonnet',
     haiku: 'Haiku',
+    fable: 'Fable',
+    mythos: 'Mythos',
     gemini: 'Gemini',
     gemma: 'Gemma',
     genie: 'Genie',

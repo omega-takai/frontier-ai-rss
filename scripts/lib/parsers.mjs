@@ -152,7 +152,13 @@ export function parseXmlFeed(xmlText, { baseUrl, lab }) {
   return items;
 }
 
-const ANTHROPIC_CATEGORY_SLUGS = new Set([
+const ANTHROPIC_NON_ARTICLE_SLUGS = new Set([
+  '/news',
+  '/research',
+  '/engineering',
+  '/science',
+  '/press-kit',
+  '/company',
   '/news/announcements',
   '/news/features',
   '/news/policy',
@@ -164,20 +170,28 @@ const ANTHROPIC_CATEGORY_SLUGS = new Set([
 ]);
 
 /**
- * Parse Anthropic Newsroom / Research SSR HTML using semantic selectors
- * (`li[data-listing-row]`, `article`, `time`, `h2/h3`, `p`) — avoiding hashed CSS module classes.
+ * Parse Anthropic Newsroom / Research / Engineering SSR HTML using semantic selectors
+ * (`[data-listing-row]`, `article`, `time`, `h2/h3`, `p`) — avoiding hashed CSS module classes,
+ * and supporting root-level flagship model launch URLs (e.g. `/claude-opus-5-5`, `/claude-fable-and-mythos-5-2`).
  */
 export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', sitemapDates = new Map(), lab }) {
   const $ = cheerio.load(htmlText);
   const byUrl = new Map();
 
   const isArticlePath = (href) => {
-    if (!href || !href.startsWith(pathPrefix)) return false;
-    const clean = href.split('?')[0].replace(/\/$/, '');
-    if (clean === pathPrefix.replace(/\/$/, '')) return false;
-    if (ANTHROPIC_CATEGORY_SLUGS.has(clean)) return false;
-    if (clean.startsWith('/research/team/')) return false;
-    return true;
+    if (!href || !href.startsWith('/')) return false;
+    const clean = href.split('?')[0].split('#')[0].replace(/\/$/, '');
+    if (!clean) return false;
+    if (ANTHROPIC_NON_ARTICLE_SLUGS.has(clean)) return false;
+    if (clean.startsWith('/research/team/') || clean.startsWith('/search')) return false;
+    return (
+      clean.startsWith(pathPrefix) ||
+      clean.startsWith('/claude-') ||
+      clean.startsWith('/news/') ||
+      clean.startsWith('/research/') ||
+      clean.startsWith('/features/') ||
+      clean.startsWith('/institute/')
+    );
   };
 
   const upsert = (candidate) => {
@@ -202,7 +216,7 @@ export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', s
     let summary = '';
     const categories = [];
 
-    $block.find(`a[href^="${pathPrefix}"]`).each((__, a) => {
+    $block.find('a[href^="/"]').each((__, a) => {
       const $a = $(a);
       const href = $a.attr('href');
       if (!href) return;

@@ -30,7 +30,7 @@
     "prNoiseRegex": "\\b(expands access|expanding ai access|expanding partnership|national partnership|accelerator program|partner network|first-of-its-kind research partnership|open call for|commitment to the)\\b",
     "tier1ModelTerms": [
       "gpt-", "gpt 4", "gpt 5", "gpt 6", "o1", "o3", "o4", "o5", "codex", "sora", "dall-e", "chatgpt",
-      "claude", "opus", "sonnet", "haiku", "mcp",
+      "claude", "opus", "sonnet", "haiku", "fable", "mythos", "mcp",
       "gemini", "gemma", "genie", "alphagenome", "alphaproof", "alphafold", "weathernext", "lyria", "veo", "imagen", "synthid", "antigravity", "nano banana",
       "grok build", "grok bot", "grok voice", "grok", "aurora", "colossus",
       "amazon nova", "nova", "chronos", "amazon titan", "trainium"
