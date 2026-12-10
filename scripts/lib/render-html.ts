@@ -117,6 +117,45 @@ const TAILWIND_INPUT_CSS = `
     display: none;
   }
 }
+
+/* Anchored date-jump popover (CSS Anchor Positioning with progressive fixed fallback) */
+@supports (position-area: block-end) {
+  #date-jump-popover {
+    position-anchor: --active-date-trigger;
+    inset: auto;
+    margin: 0;
+    margin-block-start: 6px;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  #date-jump-popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(:popover-open) {
+    #date-jump-popover {
+      opacity: 0;
+      transition: opacity 0.14s ease, display 0.14s ease allow-discrete, overlay 0.14s ease allow-discrete;
+    }
+
+    #date-jump-popover:popover-open {
+      opacity: 1;
+    }
+
+    @starting-style {
+      #date-jump-popover:popover-open {
+        opacity: 0;
+      }
+    }
+  }
+}
 `;
 
 type TailwindCompiler = Awaited<ReturnType<typeof compile>>;
@@ -235,12 +274,170 @@ async function renderShell({
 
       var pills = document.querySelectorAll('[data-filter]');
       var dateSections = document.querySelectorAll('.date-section');
+      var datePopover = document.getElementById('date-jump-popover');
+      var dateTriggers = document.querySelectorAll('.date-jump-trigger');
+      var jumpItems = document.querySelectorAll('[data-jump-item]');
+      var jumpLinks = document.querySelectorAll('[data-jump-date]');
+      var jumpShortcuts = document.querySelectorAll('[data-jump-shortcut]');
+      var hasNativePopover = Boolean(datePopover && typeof datePopover.showPopover === 'function');
+      var activeTrigger = null;
+      var openedViaKeyboard = false;
+      var highlightTimer = null;
+
+      function isPopoverOpen() {
+        if (!datePopover) return false;
+        if (hasNativePopover) {
+          try {
+            return datePopover.matches(':popover-open');
+          } catch (e) {
+            return false;
+          }
+        }
+        return !datePopover.hidden;
+      }
+
+      function resetTriggerState() {
+        if (!activeTrigger) return;
+        activeTrigger.setAttribute('aria-expanded', 'false');
+        activeTrigger.style.removeProperty('anchor-name');
+        activeTrigger = null;
+      }
+
+      function closeDatePopover(restoreFocus) {
+        if (!datePopover || !isPopoverOpen()) return;
+        var prevTrigger = activeTrigger;
+        if (hasNativePopover) {
+          try {
+            datePopover.hidePopover();
+          } catch (e) {
+            // ignore if already closed
+          }
+        } else {
+          datePopover.hidden = true;
+          resetTriggerState();
+        }
+        if (restoreFocus && prevTrigger && typeof prevTrigger.focus === 'function') {
+          prevTrigger.focus({ preventScroll: true });
+        }
+      }
+
+      function positionPopoverFallback(trigger) {
+        if (!datePopover || !trigger) return;
+        if (window.CSS && typeof CSS.supports === 'function' && CSS.supports('position-area: block-end')) {
+          datePopover.style.removeProperty('left');
+          datePopover.style.removeProperty('top');
+          return;
+        }
+        var tRect = trigger.getBoundingClientRect();
+        var pRect = datePopover.getBoundingClientRect();
+        var margin = 12;
+        var gap = 6;
+        var left = Math.min(Math.max(margin, tRect.left), Math.max(margin, window.innerWidth - pRect.width - margin));
+        var top = tRect.bottom + gap;
+        if (top + pRect.height > window.innerHeight - margin && tRect.top - gap - pRect.height >= margin) {
+          top = tRect.top - gap - pRect.height;
+        } else if (top + pRect.height > window.innerHeight - margin) {
+          top = Math.max(margin, window.innerHeight - pRect.height - margin);
+        }
+        datePopover.style.left = Math.round(left) + 'px';
+        datePopover.style.top = Math.round(top) + 'px';
+      }
+
+      function getVisibleJumpControls() {
+        if (!datePopover) return [];
+        var list = [];
+        datePopover.querySelectorAll('[data-jump-shortcut], [data-jump-date]').forEach(function (el) {
+          if (el.hidden) return;
+          var li = el.closest('[data-jump-item]');
+          if (li && li.hidden) return;
+          list.push(el);
+        });
+        return list;
+      }
+
+      function openDatePopover(trigger, focusItem) {
+        if (!datePopover || !trigger) return;
+        var targetDate = trigger.getAttribute('data-date-trigger');
+        if (activeTrigger === trigger && isPopoverOpen()) {
+          closeDatePopover(false);
+          return;
+        }
+        if (isPopoverOpen()) {
+          closeDatePopover(false);
+        }
+
+        jumpLinks.forEach(function (link) {
+          var isCur = link.getAttribute('data-jump-date') === targetDate;
+          link.setAttribute('data-current', isCur ? 'true' : 'false');
+          var chk = link.querySelector('[data-jump-check]');
+          if (chk) chk.hidden = !isCur;
+        });
+
+        activeTrigger = trigger;
+        openedViaKeyboard = Boolean(focusItem);
+        trigger.style.setProperty('anchor-name', '--active-date-trigger');
+        trigger.setAttribute('aria-expanded', 'true');
+
+        if (hasNativePopover) {
+          try {
+            datePopover.showPopover({ source: trigger });
+          } catch (err) {
+            datePopover.showPopover();
+          }
+        } else {
+          datePopover.hidden = false;
+        }
+
+        positionPopoverFallback(trigger);
+
+        var currentLink = datePopover.querySelector('[data-jump-date][data-current="true"]');
+        var currentRow = currentLink ? currentLink.closest('[data-jump-item]') : null;
+        if (currentLink && (!currentRow || !currentRow.hidden)) {
+          if (typeof currentLink.scrollIntoView === 'function') {
+            currentLink.scrollIntoView({ block: 'nearest' });
+          }
+          if (openedViaKeyboard) {
+            currentLink.focus({ preventScroll: true });
+          }
+        } else if (openedViaKeyboard) {
+          var controls = getVisibleJumpControls();
+          if (controls.length > 0) controls[0].focus({ preventScroll: true });
+        }
+      }
+
+      function jumpToDate(dateKey) {
+        if (!dateKey) return;
+        closeDatePopover(false);
+        var section = document.querySelector('.date-section[data-date="' + dateKey + '"]');
+        if (!section || section.hidden) return;
+        var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        section.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState(null, '', '#date-' + dateKey);
+        }
+        var landedTrigger = section.querySelector('.date-jump-trigger');
+        if (landedTrigger) {
+          landedTrigger.focus({ preventScroll: true });
+          if (highlightTimer) clearTimeout(highlightTimer);
+          document.querySelectorAll('.date-jump-trigger[data-highlighted="true"]').forEach(function (el) {
+            el.setAttribute('data-highlighted', 'false');
+          });
+          landedTrigger.setAttribute('data-highlighted', 'true');
+          highlightTimer = setTimeout(function () {
+            landedTrigger.setAttribute('data-highlighted', 'false');
+          }, 1200);
+        }
+      }
+
       pills.forEach(function (pill) {
         pill.addEventListener('click', function () {
+          closeDatePopover(false);
           var target = pill.getAttribute('data-filter');
           pills.forEach(function (p) {
             p.setAttribute('aria-pressed', p === pill ? 'true' : 'false');
           });
+          var visibleCountsByDate = {};
+          var visibleDateCount = 0;
           dateSections.forEach(function (sec) {
             var secRows = sec.querySelectorAll('.entry-row');
             var visibleCount = 0;
@@ -252,8 +449,101 @@ async function renderShell({
             sec.hidden = visibleCount === 0;
             var badge = sec.querySelector('[data-date-count]');
             if (badge) badge.textContent = visibleCount + '件';
+            var dKey = sec.getAttribute('data-date');
+            if (dKey) visibleCountsByDate[dKey] = visibleCount;
+            if (visibleCount > 0) visibleDateCount += 1;
+          });
+          jumpItems.forEach(function (item) {
+            var dKey = item.getAttribute('data-jump-item');
+            var count = dKey && Object.prototype.hasOwnProperty.call(visibleCountsByDate, dKey) ? visibleCountsByDate[dKey] : 0;
+            item.hidden = count === 0;
+            var countEl = item.querySelector('[data-jump-count]');
+            if (countEl) countEl.textContent = count + '件';
+          });
+          jumpShortcuts.forEach(function (btn) {
+            btn.hidden = visibleDateCount < 3;
           });
         });
+      });
+
+      if (!datePopover) return;
+
+      if (!hasNativePopover) {
+        datePopover.hidden = true;
+        document.addEventListener('pointerdown', function (e) {
+          if (!isPopoverOpen()) return;
+          if (datePopover.contains(e.target)) return;
+          if (e.target && e.target.closest && e.target.closest('.date-jump-trigger')) return;
+          closeDatePopover(false);
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && isPopoverOpen()) {
+            e.preventDefault();
+            closeDatePopover(true);
+          }
+        });
+      } else {
+        datePopover.addEventListener('toggle', function (e) {
+          if (e.newState === 'closed') {
+            resetTriggerState();
+          }
+        });
+      }
+
+      dateTriggers.forEach(function (trigger) {
+        trigger.addEventListener('click', function (e) {
+          openDatePopover(trigger, e.detail === 0);
+        });
+        trigger.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            openDatePopover(trigger, true);
+          }
+        });
+      });
+
+      datePopover.addEventListener('keydown', function (e) {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+        var controls = getVisibleJumpControls();
+        if (controls.length === 0) return;
+        e.preventDefault();
+        var idx = controls.indexOf(document.activeElement);
+        var nextIdx = 0;
+        if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = controls.length - 1;
+        } else if (e.key === 'ArrowDown') {
+          nextIdx = idx >= 0 ? (idx + 1) % controls.length : 0;
+        } else if (e.key === 'ArrowUp') {
+          nextIdx = idx >= 0 ? (idx - 1 + controls.length) % controls.length : controls.length - 1;
+        }
+        controls[nextIdx].focus();
+      });
+
+      jumpLinks.forEach(function (link) {
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+          jumpToDate(link.getAttribute('data-jump-date'));
+        });
+      });
+
+      jumpShortcuts.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var mode = btn.getAttribute('data-jump-shortcut');
+          var visibleSecs = Array.prototype.slice.call(dateSections).filter(function (sec) {
+            return !sec.hidden;
+          });
+          if (visibleSecs.length === 0) return;
+          var chosen = mode === 'oldest' ? visibleSecs[visibleSecs.length - 1] : visibleSecs[0];
+          jumpToDate(chosen.getAttribute('data-date'));
+        });
+      });
+
+      window.addEventListener('resize', function () {
+        if (isPopoverOpen() && activeTrigger) {
+          positionPopoverFallback(activeTrigger);
+        }
       });
     })();
   </script>
@@ -365,11 +655,22 @@ export async function buildIndexHtml({
         .join('\n');
 
       return `
-        <section class="date-section flex flex-col gap-3" data-date="${esc(dateKey)}" aria-labelledby="${esc(headingId)}">
+        <section class="date-section scroll-mt-3 flex flex-col gap-3" data-date="${esc(dateKey)}" aria-labelledby="${esc(headingId)}">
           <div class="sticky top-0 z-10 flex items-center gap-3 bg-canvas/95 py-2 backdrop-blur-xs">
-            <h3 class="inline-flex items-center gap-2 text-sm font-extrabold whitespace-nowrap text-ink" id="${esc(headingId)}">
-              <span class="size-2 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
-              <time datetime="${esc(dateKey)}">${esc(humanDate)}</time>
+            <h3 class="m-0 flex items-center" id="${esc(headingId)}">
+              <button
+                type="button"
+                class="date-jump-trigger group inline-flex min-h-8.5 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1 text-sm font-extrabold whitespace-nowrap text-ink shadow-2xs transition-colors hover:border-brand hover:text-brand aria-expanded:border-brand aria-expanded:bg-brand-surface aria-expanded:text-brand data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-brand"
+                data-date-trigger="${esc(dateKey)}"
+                aria-controls="date-jump-popover"
+                aria-expanded="false"
+              >
+                <span class="size-2 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                <time datetime="${esc(dateKey)}">${esc(humanDate)}</time>
+                <svg class="size-3.5 shrink-0 text-ink-muted transition-transform group-hover:text-brand group-aria-expanded:rotate-180 group-aria-expanded:text-brand" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 6l4 4 4-4" />
+                </svg>
+              </button>
             </h3>
             <span class="date-rule h-px flex-1 bg-line" aria-hidden="true"></span>
             <span class="shrink-0 rounded-full border border-line bg-surface-muted px-2.5 py-0.5 text-xs font-bold text-ink-muted" data-date-count>${dayItems.length}件</span>
@@ -380,6 +681,56 @@ export async function buildIndexHtml({
         </section>`;
     })
     .join('\n');
+
+  const dateEntries = [...groupedByDate.entries()];
+  const shortcutClass =
+    'inline-flex min-h-8 flex-1 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface-muted px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-brand hover:text-brand';
+
+  const dateJumpPopoverHtml =
+    dateEntries.length > 0
+      ? `
+      <div
+        id="date-jump-popover"
+        popover="auto"
+        class="w-72 max-w-[calc(100dvw-24px)] rounded-xl border border-line bg-surface p-2 text-ink shadow-lg"
+      >
+        <div class="px-2.5 py-1.5 text-xs font-bold tracking-wide text-ink-muted">
+          日付へジャンプ
+        </div>
+        ${
+          dateEntries.length >= 3
+            ? `<div class="mb-1 flex gap-1.5 px-1">
+          <button type="button" data-jump-shortcut="newest" class="${shortcutClass}">↑ 最新の日付</button>
+          <button type="button" data-jump-shortcut="oldest" class="${shortcutClass}">↓ 最古の日付</button>
+        </div>
+        <hr aria-hidden="true" class="my-1 border-t border-line">`
+            : ''
+        }
+        <nav aria-label="日付へジャンプ" class="max-h-72 overflow-y-auto overscroll-contain">
+          <ul class="flex flex-col gap-0.5" id="dateJumpList">
+            ${dateEntries
+              .map(([dateKey, dayItems]) => {
+                const humanDate = formatJapaneseDateWithWeekday(dateKey);
+                return `<li data-jump-item="${esc(dateKey)}">
+              <a
+                href="#date-${esc(dateKey)}"
+                data-jump-date="${esc(dateKey)}"
+                data-current="false"
+                class="flex min-h-9 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-ink no-underline transition-colors hover:bg-surface-muted data-[current=true]:bg-brand-surface data-[current=true]:font-bold data-[current=true]:text-brand"
+              >
+                <span class="inline-flex items-center gap-2">
+                  <span data-jump-check hidden aria-hidden="true" class="font-mono text-xs font-extrabold text-brand">✓</span>
+                  <span>${esc(humanDate)}</span>
+                </span>
+                <span class="rounded-full bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-ink-muted" data-jump-count="${esc(dateKey)}">${dayItems.length}件</span>
+              </a>
+            </li>`;
+              })
+              .join('\n            ')}
+          </ul>
+        </nav>
+      </div>`
+      : '';
 
   const heroExtraHtml = `
       <h1 class="mb-2.5 text-2xl leading-tight font-extrabold tracking-tight text-balance sm:text-4xl">${esc(siteConfig.title)}</h1>
@@ -419,6 +770,7 @@ export async function buildIndexHtml({
         <div class="flex flex-col gap-7" id="entryTimeline">
           ${dateSectionsHtml}
         </div>
+        ${dateJumpPopoverHtml}
       </section>`;
 
   return renderShell({

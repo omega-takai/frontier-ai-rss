@@ -353,6 +353,21 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.ok(html.includes('data-date="2026-12-04"'));
   assert.ok(html.includes('2026年12月4日 (金)'));
   assert.ok(html.includes('class="date-rule '));
+  // Slack-style clickable date-jump triggers & single shared popover
+  assert.ok(html.includes('data-date-trigger="2026-12-08"'));
+  assert.ok(html.includes('aria-controls="date-jump-popover"'));
+  assert.ok(html.includes('aria-expanded="false"'));
+  assert.ok(html.includes('id="date-jump-popover"'));
+  assert.ok(html.includes('popover="auto"'));
+  assert.ok(html.includes('href="#date-2026-12-08"'));
+  assert.ok(html.includes('data-jump-date="2026-12-08"'));
+  assert.ok(html.includes('data-jump-count="2026-12-08">2件</span>'));
+  assert.ok(html.includes('data-jump-date="2026-12-04"'));
+  // Compiled anchor positioning & state utilities
+  assert.ok(html.includes('@supports (position-area: block-end)'));
+  assert.ok(html.includes('aria-expanded\\:border-brand'));
+  assert.ok(html.includes('data-\\[current\\=true\\]\\:bg-brand-surface'));
+  assert.ok(html.includes('data-\\[highlighted\\=true\\]\\:ring-2'));
   // Compiled Tailwind CSS v4 static stylesheet (zero external CDN script, zero FOUC)
   assert.ok(html.includes('@layer utilities'));
   assert.ok(html.includes('light-dark('));
@@ -361,7 +376,35 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.equal(html.includes('class="lab-grid '), false);
   assert.ok(html.includes('href="labs/"'));
 
-  // Separate Labs screen (`labs/index.html`) renders per-lab subscription cards with subgrid
+  // With 3+ distinct dates, quick shortcuts (newest / oldest) are rendered inside the popover
+  const htmlWith3Dates = await buildIndexHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs: [
+      { id: 'openai', name: 'OpenAI', tagline: 't', homepage: 'https://openai.com', badgeColor: '#10a37f' },
+      { id: 'anthropic', name: 'Anthropic', tagline: 't', homepage: 'https://anthropic.com', badgeColor: '#d97757' },
+      { id: 'xai', name: 'xAI', tagline: 't', homepage: 'https://grok.com/news', badgeColor: '#7c5cff' },
+    ],
+    combinedItems: [
+      ...items,
+      {
+        id: 'https://openai.com/index/d',
+        url: 'https://openai.com/index/d',
+        title: 'Post D',
+        summary: 'Summary D',
+        publishedAt: new Date('2026-12-01T00:00:00Z'),
+        categories: ['Research'],
+        matchedTags: ['GPT'],
+        labId: 'openai',
+        labName: 'OpenAI',
+      },
+    ],
+    latestDate: items[0].publishedAt,
+  });
+  assert.ok(htmlWith3Dates.includes('data-jump-shortcut="newest"'));
+  assert.ok(htmlWith3Dates.includes('data-jump-shortcut="oldest"'));
+
+  // Separate Labs screen (`labs/index.html`) renders per-lab subscription cards with subgrid and omits date popover
   const labsHtml = await buildLabsHtml({
     siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
     siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
@@ -376,6 +419,7 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.ok(labsHtml.includes('grid-template-rows: subgrid'));
   assert.ok(labsHtml.includes('aria-current="page">ラボ別フィード一覧</a>'));
   assert.ok(labsHtml.includes('../feeds/openai.xml'));
+  assert.equal(labsHtml.includes('id="date-jump-popover"'), false);
 });
 
 test('Self-hosted RSSHub client supports pure rsshub routes and automatic primary->RSSHub fallback', async () => {
