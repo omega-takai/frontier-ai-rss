@@ -1,4 +1,19 @@
-import { shortLabLabel } from './render-feeds.mjs';
+import { shortLabLabel } from './render-feeds.ts';
+import type { FeedItem, LabConfig, SiteConfig } from './types.ts';
+
+type HtmlLabInfo = Pick<LabConfig, 'id' | 'name' | 'tagline' | 'homepage' | 'badgeColor'>;
+type HtmlSiteInfo = Pick<SiteConfig, 'title' | 'description'>;
+
+interface RenderShellParams {
+  pageTitle: string;
+  siteConfig: HtmlSiteInfo;
+  siteUrl: string;
+  labs: HtmlLabInfo[];
+  activePage: 'all' | 'labs';
+  rootPrefix: string;
+  heroExtraHtml?: string;
+  mainHtml: string;
+}
 
 /**
  * Shared CSS & HTML shell for both `public/index.html` (All Feeds timeline)
@@ -17,7 +32,7 @@ function renderShell({
   rootPrefix,
   heroExtraHtml = '',
   mainHtml,
-}) {
+}: RenderShellParams): string {
   const base = siteUrl.replace(/\/$/, '');
 
   const autodiscoveryLinks = [
@@ -757,10 +772,24 @@ function renderShell({
 `;
 }
 
+export interface BuildIndexHtmlParams {
+  siteConfig: HtmlSiteInfo;
+  siteUrl: string;
+  labs: HtmlLabInfo[];
+  combinedItems: FeedItem[];
+  latestDate: Date;
+}
+
 /**
  * Render `public/index.html` — Initial screen focused directly on All Feeds timeline.
  */
-export function buildIndexHtml({ siteConfig, siteUrl, labs, combinedItems, latestDate }) {
+export function buildIndexHtml({
+  siteConfig,
+  siteUrl,
+  labs,
+  combinedItems,
+  latestDate,
+}: BuildIndexHtmlParams): string {
   const base = siteUrl.replace(/\/$/, '');
   const updatedIso = latestDate.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 
@@ -772,16 +801,18 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, combinedItems, lates
     }),
   ].join('\n          ');
 
-  const labColorMap = Object.fromEntries(labs.map((l) => [l.id, l.badgeColor]));
+  const labColorMap: Record<string, string> = Object.fromEntries(labs.map((l) => [l.id, l.badgeColor]));
 
   // Group combined items by UTC date (YYYY-MM-DD) for clear visual date sectioning
-  const groupedByDate = new Map();
+  const groupedByDate = new Map<string, FeedItem[]>();
   for (const item of combinedItems) {
     const dateKey = formatShortDate(item.publishedAt);
-    if (!groupedByDate.has(dateKey)) {
-      groupedByDate.set(dateKey, []);
+    const list = groupedByDate.get(dateKey);
+    if (list) {
+      list.push(item);
+    } else {
+      groupedByDate.set(dateKey, [item]);
     }
-    groupedByDate.get(dateKey).push(item);
   }
 
   const dateSectionsHtml = [...groupedByDate.entries()]
@@ -880,10 +911,17 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, combinedItems, lates
   });
 }
 
+export interface BuildLabsHtmlParams {
+  siteConfig: HtmlSiteInfo;
+  siteUrl: string;
+  labs: HtmlLabInfo[];
+  labItemsMap: Map<string, FeedItem[]>;
+}
+
 /**
  * Render `public/labs/index.html` — Dedicated screen for Per-Lab individual feeds.
  */
-export function buildLabsHtml({ siteConfig, siteUrl, labs, labItemsMap }) {
+export function buildLabsHtml({ siteConfig, siteUrl, labs, labItemsMap }: BuildLabsHtmlParams): string {
   const base = siteUrl.replace(/\/$/, '');
 
   const labCardsHtml = labs
@@ -954,20 +992,20 @@ export function buildLabsHtml({ siteConfig, siteUrl, labs, labItemsMap }) {
   });
 }
 
-function formatShortDate(date) {
+function formatShortDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'];
+const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
 
-function formatJapaneseDateWithWeekday(yyyyMmDd) {
+function formatJapaneseDateWithWeekday(yyyyMmDd: string): string {
   const [y, m, d] = yyyyMmDd.split('-').map(Number);
   const utcDate = new Date(Date.UTC(y, m - 1, d));
   const w = WEEKDAYS_JA[utcDate.getUTCDay()];
   return `${y}年${m}月${d}日 (${w})`;
 }
 
-function esc(str) {
+function esc(str: unknown): string {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

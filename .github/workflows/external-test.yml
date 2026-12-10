@@ -68,4 +68,4 @@ jobs:
       - name: Report results to PR comment or GitHub Issue
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/report-external-test.mjs external-test-report.json
+        run: node scripts/report-external-test.ts external-test-report.json

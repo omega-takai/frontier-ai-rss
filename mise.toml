@@ -6,6 +6,10 @@ pnpm = "12.5.1"
 description = "依存パッケージをインストール"
 run = "pnpm install"
 
+[tasks.typecheck]
+description = "TypeScript 型チェックを実行 (tsc --noEmit)"
+run = "pnpm run typecheck"
+
 [tasks.generate]
 description = "RSS / Atom / JSON フィード・OPML・index.html を生成"
 run = "pnpm run generate"

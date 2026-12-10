@@ -38,6 +38,7 @@ https://omega-takai.github.io/frontier-ai-rss/
 mise install
 pnpm install
 
+mise run typecheck      # TypeScript 型チェック
 mise run generate       # フィード・OPML・index.html 生成
 mise run validate       # XML / 日付 / JSON Feed 検証
 mise run test           # ユニットテスト

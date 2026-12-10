@@ -1,17 +1,29 @@
 import { appendFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import type { ExternalTestReport } from './lib/types.ts';
 
 const COMMENT_MARKER = '<!-- frontier-ai-rss-external-test -->';
 const ALERT_ISSUE_TITLE = '⚠️ [Source Health] 外部フィード・スクレイピング死活監視アラート';
 
-function buildMarkdownReport(report, { runUrl = '' } = {}) {
+interface GitHubComment {
+  id: number;
+  body?: string;
+}
+
+interface GitHubIssue {
+  number: number;
+  title: string;
+  pull_request?: unknown;
+}
+
+function buildMarkdownReport(report: ExternalTestReport, { runUrl = '' }: { runUrl?: string } = {}): string {
   const icon = report.failedChecks === 0 ? '✅' : '⚠️';
-  const lines = [
+  const lines: string[] = [
     COMMENT_MARKER,
     `## ${icon} 外部ソース死活・構造監視テスト結果`,
     '',
-    `| ステータス | 件数 |`,
-    `| --- | --- |`,
+    '| ステータス | 件数 |',
+    '| --- | --- |',
     `| ✅ 成功 | ${report.passedChecks} |`,
     `| ❌ 失敗 | ${report.failedChecks} |`,
     `| 📊 合計 | ${report.totalChecks} |`,
@@ -51,7 +63,10 @@ function buildMarkdownReport(report, { runUrl = '' } = {}) {
   return lines.join('\n');
 }
 
-async function ghApi(path, { method = 'GET', token, body = null } = {}) {
+async function ghApi<T>(
+  path: string,
+  { method = 'GET', token, body = null }: { method?: string; token: string; body?: unknown }
+): Promise<T> {
   const res = await fetch(`https://api.github.com${path}`, {
     method,
     headers: {
@@ -66,12 +81,12 @@ async function ghApi(path, { method = 'GET', token, body = null } = {}) {
     const txt = await res.text();
     throw new Error(`GitHub API ${method} ${path} failed (${res.status}): ${txt}`);
   }
-  return res.status === 204 ? null : res.json();
+  return (res.status === 204 ? null : await res.json()) as T;
 }
 
-async function main() {
+async function main(): Promise<void> {
   const reportPath = resolve(process.argv[2] || 'external-test-report.json');
-  const report = JSON.parse(await readFile(reportPath, 'utf8'));
+  const report = JSON.parse(await readFile(reportPath, 'utf8')) as ExternalTestReport;
 
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY; // owner/repo
@@ -89,10 +104,15 @@ async function main() {
 
   if (token && repo) {
     if (eventName === 'pull_request' && eventPath) {
-      const eventPayload = JSON.parse(await readFile(eventPath, 'utf8'));
+      const eventPayload = JSON.parse(await readFile(eventPath, 'utf8')) as {
+        pull_request?: { number?: number };
+      };
       const prNumber = eventPayload.pull_request?.number;
       if (prNumber) {
-        const comments = await ghApi(`/repos/${repo}/issues/${prNumber}/comments?per_page=100`, { token });
+        const comments = await ghApi<GitHubComment[]>(
+          `/repos/${repo}/issues/${prNumber}/comments?per_page=100`,
+          { token }
+        );
         const existing = comments.find((c) => c.body?.includes(COMMENT_MARKER));
         if (existing) {
           await ghApi(`/repos/${repo}/issues/comments/${existing.id}`, {
@@ -111,7 +131,9 @@ async function main() {
         }
       }
     } else if (eventName === 'schedule' || eventName === 'workflow_dispatch') {
-      const openIssues = await ghApi(`/repos/${repo}/issues?state=open&per_page=100`, { token });
+      const openIssues = await ghApi<GitHubIssue[]>(`/repos/${repo}/issues?state=open&per_page=100`, {
+        token,
+      });
       const alertIssue = openIssues.find((i) => !i.pull_request && i.title === ALERT_ISSUE_TITLE);
 
       if (report.failedChecks > 0) {
@@ -123,7 +145,7 @@ async function main() {
           });
           console.log(`[report] Updated existing alert Issue #${alertIssue.number}`);
         } else {
-          const created = await ghApi(`/repos/${repo}/issues`, {
+          const created = await ghApi<GitHubIssue>(`/repos/${repo}/issues`, {
             method: 'POST',
             token,
             body: {
@@ -156,7 +178,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
   console.error('[report] Error while reporting external test results:', err);
   process.exitCode = 1;
 });

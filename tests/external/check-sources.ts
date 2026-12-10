@@ -2,19 +2,29 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { collectSourceItems } from '../../scripts/lib/collect.mjs';
-import { evaluateFrontierRelevance } from '../../scripts/lib/filter.mjs';
-import { canonicalOgpPageUrl, fetchPageOgp } from '../../scripts/lib/ogp.mjs';
-import { fetchRsshubRouteItems, getRsshubBaseUrl, isRsshubAvailable } from '../../scripts/lib/rsshub.mjs';
+import { collectSourceItems } from '../../scripts/lib/collect.ts';
+import { evaluateFrontierRelevance } from '../../scripts/lib/filter.ts';
+import { canonicalOgpPageUrl, fetchPageOgp } from '../../scripts/lib/ogp.ts';
+import { fetchRsshubRouteItems, getRsshubBaseUrl, isRsshubAvailable } from '../../scripts/lib/rsshub.ts';
+import {
+  parseSourcesConfig,
+  type ExternalCheckResult,
+  type ExternalTestReport,
+  type FeedItem,
+} from '../../scripts/lib/types.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '../..');
+
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
 
 /**
  * External source health & DOM/RSS/RSSHub structure check (`pnpm run test:external`).
  * Writes `external-test-report.json` so GitHub Actions can comment on PRs or open/close alert Issues.
  */
-async function main() {
+async function main(): Promise<void> {
   const reportPath = process.argv[2]
     ? resolve(process.argv[2])
     : join(ROOT_DIR, 'external-test-report.json');
@@ -22,8 +32,8 @@ async function main() {
   const rsshubBaseUrl = getRsshubBaseUrl();
   const rsshubUp = await isRsshubAvailable(rsshubBaseUrl);
 
-  const config = JSON.parse(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
-  const results = [];
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+  const results: ExternalCheckResult[] = [];
   const maxFutureMs = Date.now() + 48 * 60 * 60 * 1000;
 
   console.log(
@@ -34,7 +44,7 @@ async function main() {
 
   for (const lab of config.labs) {
     let labFilteredTotal = 0;
-    let newestLabItem = null;
+    let newestLabItem: FeedItem | null = null;
 
     for (const source of lab.sources) {
       const startedAt = Date.now();
@@ -102,15 +112,13 @@ async function main() {
             );
           } catch (fbErr) {
             console.warn(
-              `  ⚠️  [${lab.id}] RSSHub fallback route warning (${source.rsshubFallbackRoute}): ${
-                fbErr.message || fbErr
-              }`
+              `  ⚠️  [${lab.id}] RSSHub fallback route warning (${source.rsshubFallbackRoute}): ${formatError(fbErr)}`
             );
           }
         }
       } catch (err) {
         const durationMs = Date.now() - startedAt;
-        const message = err.message || String(err);
+        const message = formatError(err);
         console.error(`  ❌ [${lab.id}] ${source.label} FAILED (${durationMs}ms): ${message}`);
         results.push({
           labId: lab.id,
@@ -148,7 +156,7 @@ async function main() {
           `  🖼️  [${lab.id}] OGP check (${durationMs}ms): ${ogp.image ? 'image found' : 'reachable (no og:image)'}`
         );
       } catch (err) {
-        console.warn(`  ⚠️  [${lab.id}] OGP spot check warning on ${targetUrl}: ${err.message || err}`);
+        console.warn(`  ⚠️  [${lab.id}] OGP spot check warning on ${targetUrl}: ${formatError(err)}`);
       }
     }
   }
@@ -156,7 +164,7 @@ async function main() {
   const passedCount = results.filter((r) => r.status === 'passed').length;
   const failedCount = results.filter((r) => r.status === 'failed').length;
 
-  const report = {
+  const report: ExternalTestReport = {
     generatedAt: new Date().toISOString(),
     rsshubSidecarActive: rsshubUp,
     totalChecks: results.length,
@@ -175,7 +183,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
   console.error('[external-test] Fatal error:', err);
   process.exitCode = 1;
 });

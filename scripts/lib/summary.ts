@@ -1,30 +1,60 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { shortLabLabel } from './render-feeds.mjs';
-import { sanitizePlainText } from './text.mjs';
+import { shortLabLabel } from './render-feeds.ts';
+import { sanitizePlainText } from './text.ts';
+import type {
+  BaselineInfo,
+  DiffResult,
+  FeedItem,
+  LabBaselineStats,
+  LabSourceStats,
+} from './types.ts';
+
+export interface ParsedBaselineFeed {
+  count: number;
+  oldestTimestampMs: number | null;
+  keys: string[];
+}
+
+export interface SummaryLabInfo {
+  id: string;
+  name: string;
+  sources?: unknown[];
+}
+
+export interface FetchLikeResponse {
+  ok: boolean;
+  status?: number;
+  text(): Promise<string>;
+}
+
+export type FetchLike = (url: string, init?: RequestInit) => Promise<FetchLikeResponse>;
 
 /**
  * Parse a JSON Feed 1.1 string and extract item IDs/URLs plus oldest item timestamp.
  */
-export function parseBaselineJsonFeed(rawJson) {
+export function parseBaselineJsonFeed(rawJson: string | null | undefined): ParsedBaselineFeed | null {
   if (!rawJson || typeof rawJson !== 'string') return null;
   try {
-    const parsed = JSON.parse(rawJson);
-    if (!parsed || !Array.isArray(parsed.items)) return null;
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const items = (parsed as { items?: unknown }).items;
+    if (!Array.isArray(items)) return null;
 
-    const keys = [];
+    const keys: string[] = [];
     let oldestTimestampMs = Infinity;
 
-    for (const entry of parsed.items) {
+    for (const entry of items) {
       if (!entry || typeof entry !== 'object') continue;
-      if (typeof entry.id === 'string' && entry.id.trim()) {
-        keys.push(entry.id.trim());
+      const e = entry as Record<string, unknown>;
+      if (typeof e.id === 'string' && e.id.trim()) {
+        keys.push(e.id.trim());
       }
-      if (typeof entry.url === 'string' && entry.url.trim()) {
-        keys.push(entry.url.trim());
+      if (typeof e.url === 'string' && e.url.trim()) {
+        keys.push(e.url.trim());
       }
-      const rawDate = entry.date_modified || entry.date_published;
+      const rawDate = typeof e.date_modified === 'string' ? e.date_modified : e.date_published;
       if (typeof rawDate === 'string') {
         const ts = Date.parse(rawDate);
         if (Number.isFinite(ts) && ts < oldestTimestampMs) {
@@ -34,7 +64,7 @@ export function parseBaselineJsonFeed(rawJson) {
     }
 
     return {
-      count: parsed.items.length,
+      count: items.length,
       oldestTimestampMs: Number.isFinite(oldestTimestampMs) ? oldestTimestampMs : null,
       keys,
     };
@@ -43,7 +73,7 @@ export function parseBaselineJsonFeed(rawJson) {
   }
 }
 
-async function fileExists(filePath) {
+async function fileExists(filePath: string): Promise<boolean> {
   try {
     await access(filePath);
     return true;
@@ -52,13 +82,15 @@ async function fileExists(filePath) {
   }
 }
 
-async function readLocalBaselineDir(dirPath, labs) {
+async function readLocalBaselineDir(dirPath: string, labs: SummaryLabInfo[]): Promise<BaselineInfo> {
   const combinedPath = join(dirPath, 'feed.json');
-  const combinedRaw = (await fileExists(combinedPath)) ? await readFile(combinedPath, 'utf8').catch(() => null) : null;
+  const combinedRaw = (await fileExists(combinedPath))
+    ? await readFile(combinedPath, 'utf8').catch(() => null)
+    : null;
   const combinedParsed = parseBaselineJsonFeed(combinedRaw);
 
-  const labEntries = await Promise.all(
-    labs.map(async (lab) => {
+  const labEntries: [string, ParsedBaselineFeed | null][] = await Promise.all(
+    labs.map(async (lab): Promise<[string, ParsedBaselineFeed | null]> => {
       const p = join(dirPath, 'feeds', `${lab.id}.json`);
       const raw = (await fileExists(p)) ? await readFile(p, 'utf8').catch(() => null) : null;
       return [lab.id, parseBaselineJsonFeed(raw)];
@@ -68,7 +100,7 @@ async function readLocalBaselineDir(dirPath, labs) {
   return assembleBaseline(combinedParsed, labEntries, 'local');
 }
 
-async function fetchRemoteText(url, fetchImpl) {
+async function fetchRemoteText(url: string, fetchImpl: FetchLike): Promise<string | null> {
   try {
     const sep = url.includes('?') ? '&' : '?';
     const bustUrl = `${url}${sep}ts=${Date.now()}`;
@@ -86,7 +118,11 @@ async function fetchRemoteText(url, fetchImpl) {
   }
 }
 
-async function fetchRemoteBaseline(siteUrl, labs, fetchImpl) {
+async function fetchRemoteBaseline(
+  siteUrl: string,
+  labs: SummaryLabInfo[],
+  fetchImpl: FetchLike
+): Promise<BaselineInfo> {
   const base = siteUrl.replace(/\/$/, '');
   const [combinedRaw, ...labRaws] = await Promise.all([
     fetchRemoteText(`${base}/feed.json`, fetchImpl),
@@ -94,14 +130,21 @@ async function fetchRemoteBaseline(siteUrl, labs, fetchImpl) {
   ]);
 
   const combinedParsed = parseBaselineJsonFeed(combinedRaw);
-  const labEntries = labs.map((lab, idx) => [lab.id, parseBaselineJsonFeed(labRaws[idx])]);
+  const labEntries: [string, ParsedBaselineFeed | null][] = labs.map((lab, idx) => [
+    lab.id,
+    parseBaselineJsonFeed(labRaws[idx]),
+  ]);
 
   return assembleBaseline(combinedParsed, labEntries, 'remote');
 }
 
-function assembleBaseline(combinedParsed, labEntries, source) {
-  const knownKeys = new Set();
-  const perLab = new Map();
+function assembleBaseline(
+  combinedParsed: ParsedBaselineFeed | null,
+  labEntries: [string, ParsedBaselineFeed | null][],
+  source: 'local' | 'remote'
+): BaselineInfo {
+  const knownKeys = new Set<string>();
+  const perLab = new Map<string, LabBaselineStats>();
   let loadedFeeds = 0;
 
   if (combinedParsed) {
@@ -126,6 +169,15 @@ function assembleBaseline(combinedParsed, labEntries, source) {
   return { hasBaseline: true, source, knownKeys, perLab };
 }
 
+export interface LoadPreviousBaselineOptions {
+  siteUrl?: string;
+  labs: SummaryLabInfo[];
+  prevDir?: string | null;
+  outDir?: string | null;
+  skipRemote?: boolean;
+  fetchImpl?: FetchLike;
+}
+
 /**
  * Load previously published feed items (from an explicit local dir, existing local output dir,
  * or the currently live GitHub Pages JSON Feeds) before overwriting outputs.
@@ -137,7 +189,7 @@ export async function loadPreviousBaseline({
   outDir = null,
   skipRemote = false,
   fetchImpl = fetch,
-} = {}) {
+}: LoadPreviousBaselineOptions): Promise<BaselineInfo> {
   if (prevDir) {
     return readLocalBaselineDir(prevDir, labs);
   }
@@ -154,23 +206,35 @@ export async function loadPreviousBaseline({
   return { hasBaseline: false, source: 'none', knownKeys: new Set(), perLab: new Map() };
 }
 
+export interface DetectNewItemsOptions {
+  labs: SummaryLabInfo[];
+  labItemsMap: Map<string, FeedItem[]>;
+  baseline: BaselineInfo | null | undefined;
+  maxItemsPerLab?: number;
+}
+
 /**
  * Compare current per-lab items against the previous baseline to detect newly added articles.
  * Guards against false positives where an old post shifts into slot #30 at the bottom of a full feed.
  */
-export function detectNewItems({ labs, labItemsMap, baseline, maxItemsPerLab = 30 }) {
-  const newItemsByLab = new Map();
+export function detectNewItems({
+  labs,
+  labItemsMap,
+  baseline,
+  maxItemsPerLab = 30,
+}: DetectNewItemsOptions): DiffResult {
+  const newItemsByLab = new Map<string, FeedItem[]>();
   if (!baseline || !baseline.hasBaseline) {
     for (const lab of labs) newItemsByLab.set(lab.id, []);
     return { hasBaseline: false, allNewItems: [], newItemsByLab };
   }
 
-  const allById = new Map();
+  const allById = new Map<string, FeedItem>();
 
   for (const lab of labs) {
     const items = labItemsMap.get(lab.id) || [];
     const prevLab = baseline.perLab.get(lab.id);
-    const labNew = [];
+    const labNew: FeedItem[] = [];
 
     for (const item of items) {
       if (baseline.knownKeys.has(item.id) || baseline.knownKeys.has(item.url)) {
@@ -181,6 +245,7 @@ export function detectNewItems({ labs, labItemsMap, baseline, maxItemsPerLab = 3
       if (
         prevLab &&
         prevLab.count >= maxItemsPerLab &&
+        prevLab.oldestTimestampMs !== null &&
         Number.isFinite(prevLab.oldestTimestampMs) &&
         item.publishedAt.getTime() <= prevLab.oldestTimestampMs
       ) {
@@ -205,6 +270,17 @@ export function detectNewItems({ labs, labItemsMap, baseline, maxItemsPerLab = 3
   return { hasBaseline: true, allNewItems, newItemsByLab };
 }
 
+export interface BuildStepSummaryParams {
+  siteUrl?: string;
+  labs: SummaryLabInfo[];
+  labItemsMap: Map<string, FeedItem[]>;
+  labSourceStatsMap?: Map<string, LabSourceStats>;
+  combinedItems: FeedItem[];
+  latestDate?: Date;
+  diffResult?: DiffResult | null;
+  sourceWarnings?: string[];
+}
+
 /**
  * Build concise GitHub Actions Job Summary Markdown ($GITHUB_STEP_SUMMARY).
  */
@@ -217,9 +293,9 @@ export function buildStepSummaryMarkdown({
   latestDate,
   diffResult,
   sourceWarnings = [],
-}) {
+}: BuildStepSummaryParams): string {
   const base = (siteUrl || '').replace(/\/$/, '');
-  const lines = [];
+  const lines: string[] = [];
 
   if (!diffResult || !diffResult.hasBaseline) {
     lines.push(`## 📦 フィード生成完了（統合 ${combinedItems.length} 件）`);
@@ -280,7 +356,7 @@ export function buildStepSummaryMarkdown({
   return lines.join('\n');
 }
 
-function formatLabStatus(stats, fallbackTotal) {
+function formatLabStatus(stats: LabSourceStats | undefined, fallbackTotal: number): string {
   if (!stats) {
     return `✅ 正常 (${fallbackTotal}/${fallbackTotal})`;
   }
@@ -297,12 +373,12 @@ function formatLabStatus(stats, fallbackTotal) {
   return `✅ 正常 (${ok}/${total})`;
 }
 
-function formatYmd(date) {
+function formatYmd(date: Date | undefined): string {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '—';
   return date.toISOString().slice(0, 10);
 }
 
-function escapeMdLinkText(str) {
+function escapeMdLinkText(str: string): string {
   return String(str || '')
     .replace(/\\/g, '\\\\')
     .replace(/\[/g, '\\[')
@@ -312,15 +388,15 @@ function escapeMdLinkText(str) {
     .replace(/>/g, '&gt;');
 }
 
-function escapeMdTableCell(str) {
+function escapeMdTableCell(str: string): string {
   return sanitizePlainText(String(str || '')).replace(/\|/g, '\\|');
 }
 
-function escapeMdText(str) {
+function escapeMdText(str: string): string {
   return String(str || '').replace(/[<>]/g, (ch) => (ch === '<' ? '&lt;' : '&gt;'));
 }
 
-function escapeMdUrl(url) {
+function escapeMdUrl(url: string): string {
   return String(url || '')
     .trim()
     .replace(/ /g, '%20')

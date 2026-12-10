@@ -1,8 +1,13 @@
+import type { FilterConfig, RelevanceEvaluation, RelevanceInput } from './types.ts';
+
 /**
  * Rule-based classifier & scorer for Frontier AI Model announcements and research.
  * No API key required — deterministic, fast, and auditable.
  */
-export function evaluateFrontierRelevance(item, filterConfig) {
+export function evaluateFrontierRelevance(
+  item: RelevanceInput,
+  filterConfig: FilterConfig
+): RelevanceEvaluation {
   const urlLower = item.url.toLowerCase();
   const titleLower = item.title.toLowerCase();
   const descLower = (item.summary || '').toLowerCase();
@@ -32,9 +37,9 @@ export function evaluateFrontierRelevance(item, filterConfig) {
   }
 
   let score = 0;
-  const matchedTags = new Set();
+  const matchedTags = new Set<string>();
 
-  const hasTerm = (text, term) => {
+  const hasTerm = (text: string, term: string): boolean => {
     const t = term.toLowerCase();
     if (/^[a-z0-9]+$/i.test(t) && t.length <= 4) {
       return new RegExp(`\\b${escapeRegExp(t)}\\b`, 'i').test(text);
@@ -99,53 +104,54 @@ export function evaluateFrontierRelevance(item, filterConfig) {
   };
 }
 
-function escapeRegExp(str) {
+function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function normalizeTag(term) {
+const UPPER_TAG_MAP: Record<string, string> = {
+  gpt: 'GPT',
+  o1: 'o1',
+  o3: 'o3',
+  o4: 'o4',
+  o5: 'o5',
+  api: 'API',
+  sdk: 'SDK',
+  veo: 'Veo',
+  sora: 'Sora',
+  grok: 'Grok',
+  'grok build': 'Grok Build',
+  'grok bot': 'Grok Bot',
+  'grok voice': 'Grok Voice',
+  mcp: 'MCP',
+  codex: 'Codex',
+  claude: 'Claude',
+  opus: 'Opus',
+  sonnet: 'Sonnet',
+  haiku: 'Haiku',
+  fable: 'Fable',
+  mythos: 'Mythos',
+  gemini: 'Gemini',
+  gemma: 'Gemma',
+  genie: 'Genie',
+  lyria: 'Lyria',
+  imagen: 'Imagen',
+  chatgpt: 'ChatGPT',
+  synthid: 'SynthID',
+  weathernext: 'WeatherNext',
+  alphagenome: 'AlphaGenome',
+  alphaproof: 'AlphaProof',
+  alphafold: 'AlphaFold',
+  antigravity: 'Antigravity',
+  'amazon nova': 'Amazon Nova',
+  nova: 'Nova',
+  chronos: 'Chronos',
+  'amazon titan': 'Amazon Titan',
+  bedrock: 'Bedrock',
+  agentcore: 'AgentCore',
+  trainium: 'Trainium',
+};
+
+function normalizeTag(term: string): string {
   const clean = term.replace(/-$/, '').trim();
-  const upperMap = {
-    gpt: 'GPT',
-    o1: 'o1',
-    o3: 'o3',
-    o4: 'o4',
-    o5: 'o5',
-    api: 'API',
-    sdk: 'SDK',
-    veo: 'Veo',
-    sora: 'Sora',
-    grok: 'Grok',
-    'grok build': 'Grok Build',
-    'grok bot': 'Grok Bot',
-    'grok voice': 'Grok Voice',
-    mcp: 'MCP',
-    codex: 'Codex',
-    claude: 'Claude',
-    opus: 'Opus',
-    sonnet: 'Sonnet',
-    haiku: 'Haiku',
-    fable: 'Fable',
-    mythos: 'Mythos',
-    gemini: 'Gemini',
-    gemma: 'Gemma',
-    genie: 'Genie',
-    lyria: 'Lyria',
-    imagen: 'Imagen',
-    chatgpt: 'ChatGPT',
-    synthid: 'SynthID',
-    weathernext: 'WeatherNext',
-    alphagenome: 'AlphaGenome',
-    alphaproof: 'AlphaProof',
-    alphafold: 'AlphaFold',
-    antigravity: 'Antigravity',
-    'amazon nova': 'Amazon Nova',
-    nova: 'Nova',
-    chronos: 'Chronos',
-    'amazon titan': 'Amazon Titan',
-    bedrock: 'Bedrock',
-    agentcore: 'AgentCore',
-    trainium: 'Trainium',
-  };
-  return upperMap[clean.toLowerCase()] || clean;
+  return UPPER_TAG_MAP[clean.toLowerCase()] || clean;
 }

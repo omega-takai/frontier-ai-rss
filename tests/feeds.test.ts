@@ -2,31 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFile } from 'node:fs/promises';
 
-import { collectSourceItems } from '../scripts/lib/collect.mjs';
-import { evaluateFrontierRelevance } from '../scripts/lib/filter.mjs';
-import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.mjs';
-import { parseAnthropicHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.mjs';
-import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
-import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.mjs';
-import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.mjs';
+import { collectSourceItems } from '../scripts/lib/collect.ts';
+import { evaluateFrontierRelevance } from '../scripts/lib/filter.ts';
+import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.ts';
+import { parseAnthropicHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.ts';
+import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
+import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
+import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.ts';
 import {
   buildStepSummaryMarkdown,
   detectNewItems,
   loadPreviousBaseline,
-} from '../scripts/lib/summary.mjs';
-import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.mjs';
+} from '../scripts/lib/summary.ts';
+import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.ts';
+import { parseSourcesConfig, type FeedItem, type LabSourceStats } from '../scripts/lib/types.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
 
 test('Rule-based frontier filter keeps model announcements & research and drops PR/IPO noise', async () => {
-  const config = JSON.parse(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
 
   const geminiRelease = evaluateFrontierRelevance(
     {
@@ -133,7 +134,9 @@ test('XML and JSON Feed escaping are separated cleanly and illegal control chars
   assert.equal(INVALID_CONTROL_CHARS_RE.test(out.atom1), false);
 
   // 2. JSON Feed preserves clean plain-text `<think>` and `&` without HTML entity pollution
-  const parsedJson = JSON.parse(out.json1);
+  const parsedJson = JSON.parse(out.json1) as {
+    items: Array<{ title: string; summary: string; image: string }>;
+  };
   assert.equal(parsedJson.items[0].title, '[OpenAI] Reasoning with <think> & "tool_use" tags');
   assert.equal(parsedJson.items[0].summary, 'Supports <think> & <tool_call> tokens natively.');
   assert.equal(parsedJson.items[0].image, 'https://images.ctfassets.net/demo/hero.png?w=1600&h=900&fit=fill');
@@ -296,7 +299,7 @@ test('Anthropic parser captures root-level flagship model vanity URLs (/claude-*
 });
 
 test('Index HTML groups entries into semantic date sections with divider headers', () => {
-  const items = [
+  const items: FeedItem[] = [
     {
       id: 'https://openai.com/index/a',
       url: 'https://openai.com/index/a',
@@ -340,7 +343,6 @@ test('Index HTML groups entries into semantic date sections with divider headers
       { id: 'anthropic', name: 'Anthropic', tagline: 't', homepage: 'https://anthropic.com', badgeColor: '#d97757' },
       { id: 'xai', name: 'xAI', tagline: 't', homepage: 'https://grok.com/news', badgeColor: '#7c5cff' },
     ],
-    labItemsMap: new Map(),
     combinedItems: items,
     latestDate: items[0].publishedAt,
   });
@@ -411,8 +413,8 @@ test('Self-hosted RSSHub client supports pure rsshub routes and automatic primar
     res.end('not found');
   });
 
-  await new Promise((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
-  const { port } = server.address();
+  await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+  const { port } = server.address() as AddressInfo;
   const prevBase = process.env.RSSHUB_BASE_URL;
   process.env.RSSHUB_BASE_URL = `http://127.0.0.1:${port}`;
   resetRsshubAvailabilityCache();
@@ -455,7 +457,7 @@ test('Self-hosted RSSHub client supports pure rsshub routes and automatic primar
       process.env.RSSHUB_BASE_URL = prevBase;
     }
     resetRsshubAvailabilityCache();
-    await new Promise((resolveClose) => server.close(resolveClose));
+    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
   }
 });
 
@@ -465,7 +467,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
     { id: 'xai', name: 'xAI (Grok / SpaceXSI)', sources: [{}, {}, {}, {}] },
   ];
 
-  const existingOpenai = {
+  const existingOpenai: FeedItem = {
     id: 'https://openai.com/index/existing-post',
     url: 'https://openai.com/index/existing-post',
     title: 'Existing GPT Post',
@@ -474,7 +476,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
     labId: 'openai',
     labName: 'OpenAI',
   };
-  const newOpenai = {
+  const newOpenai: FeedItem = {
     id: 'https://openai.com/index/new-thinking-model',
     url: 'https://openai.com/index/new-thinking-model',
     title: 'Introducing GPT-5.5 <think> [Preview]',
@@ -483,7 +485,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
     labId: 'openai',
     labName: 'OpenAI',
   };
-  const olderBackfillXai = {
+  const olderBackfillXai: FeedItem = {
     id: 'https://grok.com/news/old-october-post',
     url: 'https://grok.com/news/old-october-post',
     title: 'Old October Post',
@@ -492,7 +494,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
     labId: 'xai',
     labName: 'xAI (Grok / SpaceXSI)',
   };
-  const existingXai = {
+  const existingXai: FeedItem = {
     id: 'https://grok.com/news/grok-build-2',
     url: 'https://grok.com/news/grok-build-2',
     title: 'Grok Build 2.0',
@@ -503,7 +505,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
   };
 
   // Mock live Pages JSON feeds (`maxItemsPerLab = 2` to test full-feed bottom backfill protection)
-  const mockRemoteFeeds = {
+  const mockRemoteFeeds: Record<string, string> = {
     'https://example.github.io/rss/feed.json': JSON.stringify({
       items: [
         { id: existingOpenai.id, url: existingOpenai.url, date_modified: existingOpenai.publishedAt.toISOString() },
@@ -530,7 +532,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
   const baseline = await loadPreviousBaseline({
     siteUrl: 'https://example.github.io/rss',
     labs,
-    fetchImpl: async (reqUrl) => {
+    fetchImpl: async (reqUrl: string) => {
       const cleanUrl = String(reqUrl).split('?')[0];
       const body = mockRemoteFeeds[cleanUrl];
       return body ? { ok: true, text: async () => body } : { ok: false, status: 404, text: async () => '' };
@@ -540,7 +542,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
   assert.equal(baseline.source, 'remote');
 
   // Case 1: 1 genuine new OpenAI article + 1 old xAI backfill item (which must NOT be flagged as new)
-  const labItemsWithNew = new Map([
+  const labItemsWithNew = new Map<string, FeedItem[]>([
     ['openai', [newOpenai, existingOpenai]],
     ['xai', [existingXai, olderBackfillXai]],
   ]);
@@ -552,13 +554,13 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
   });
   assert.equal(diffWithNew.allNewItems.length, 1);
   assert.equal(diffWithNew.allNewItems[0].id, newOpenai.id);
-  assert.equal(diffWithNew.newItemsByLab.get('xai').length, 0);
+  assert.equal(diffWithNew.newItemsByLab.get('xai')?.length, 0);
 
   const mdWithNew = buildStepSummaryMarkdown({
     siteUrl: 'https://example.github.io/rss',
     labs,
     labItemsMap: labItemsWithNew,
-    labSourceStatsMap: new Map([
+    labSourceStatsMap: new Map<string, LabSourceStats>([
       ['openai', { total: 4, ok: 4, fallback: 0, failed: 0, skipped: 0 }],
       ['xai', { total: 4, ok: 4, fallback: 1, failed: 0, skipped: 0 }],
     ]),
@@ -573,7 +575,7 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
   assert.ok(mdWithNew.includes('🔄 フォールバック復旧 (4/4)'));
 
   // Case 2: No new articles
-  const labItemsUnchanged = new Map([
+  const labItemsUnchanged = new Map<string, FeedItem[]>([
     ['openai', [existingOpenai]],
     ['xai', [existingXai]],
   ]);

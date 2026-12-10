@@ -1,14 +1,15 @@
-import { fetchText } from './http.mjs';
-import { parseXmlFeed } from './parsers.mjs';
+import { fetchText } from './http.ts';
+import { parseXmlFeed } from './parsers.ts';
+import type { FeedItem, LabSummary } from './types.ts';
 
 const DEFAULT_RSSHUB_BASE_URL = 'http://127.0.0.1:1200';
-const availabilityCache = new Map();
+const availabilityCache = new Map<string, boolean>();
 
-export function getRsshubBaseUrl() {
+export function getRsshubBaseUrl(): string {
   return (process.env.RSSHUB_BASE_URL || DEFAULT_RSSHUB_BASE_URL).replace(/\/$/, '');
 }
 
-export function buildRsshubFeedUrl(routePath, baseUrl = getRsshubBaseUrl()) {
+export function buildRsshubFeedUrl(routePath: string, baseUrl: string = getRsshubBaseUrl()): string {
   const cleanBase = baseUrl.replace(/\/$/, '');
   const cleanRoute = routePath.startsWith('/') ? routePath : `/${routePath}`;
   const separator = cleanRoute.includes('?') ? '&' : '?';
@@ -18,10 +19,11 @@ export function buildRsshubFeedUrl(routePath, baseUrl = getRsshubBaseUrl()) {
 /**
  * Probe whether the local/sidecar RSSHub container is reachable (cached per baseUrl).
  */
-export async function isRsshubAvailable(baseUrl = getRsshubBaseUrl()) {
+export async function isRsshubAvailable(baseUrl: string = getRsshubBaseUrl()): Promise<boolean> {
   const cleanBase = baseUrl.replace(/\/$/, '');
-  if (availabilityCache.has(cleanBase)) {
-    return availabilityCache.get(cleanBase);
+  const cached = availabilityCache.get(cleanBase);
+  if (cached !== undefined) {
+    return cached;
   }
 
   for (const probePath of ['/healthz', '/']) {
@@ -46,14 +48,24 @@ export async function isRsshubAvailable(baseUrl = getRsshubBaseUrl()) {
 /**
  * Reset cached availability (used in unit tests).
  */
-export function resetRsshubAvailabilityCache() {
+export function resetRsshubAvailabilityCache(): void {
   availabilityCache.clear();
+}
+
+export interface FetchRsshubRouteOptions {
+  canonicalSiteUrl?: string | null;
+  baseUrl?: string;
+  timeoutMs?: number;
 }
 
 /**
  * Fetch and parse items from a self-hosted RSSHub route.
  */
-export async function fetchRsshubRouteItems(routePath, lab, { canonicalSiteUrl = null, baseUrl = getRsshubBaseUrl(), timeoutMs = 20000 } = {}) {
+export async function fetchRsshubRouteItems(
+  routePath: string,
+  lab: LabSummary,
+  { canonicalSiteUrl = null, baseUrl = getRsshubBaseUrl(), timeoutMs = 20000 }: FetchRsshubRouteOptions = {}
+): Promise<FeedItem[]> {
   const feedUrl = buildRsshubFeedUrl(routePath, baseUrl);
   const xml = await fetchText(feedUrl, { timeoutMs });
   return parseXmlFeed(xml, {

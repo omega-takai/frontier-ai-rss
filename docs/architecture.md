@@ -24,13 +24,13 @@ flowchart TD
         S2["公式 HTML + Sitemap (Anthropic, xAI)"]
     end
 
-    subgraph Runner["GitHub Actions (ubuntu-latest / Node 26)"]
+    subgraph Runner["GitHub Actions (ubuntu-latest / Node 26 Native TS)"]
         RSSHUB["サイドカー diygod/rsshub (:1200)"]
-        COLLECT["収集・二重系フォールバック (collect.mjs)"]
-        FILTER["ルールベース抽出・重複排除 (filter.mjs)"]
+        COLLECT["収集・二重系フォールバック (collect.ts)"]
+        FILTER["ルールベース抽出・重複排除 (filter.ts)"]
         CACHE[("OGPキャッシュ (.cache/ogp-cache.json)")]
-        OGP["OGP画像・要約補完 (ogp.mjs)"]
-        RENDER["2系統エスケープ分離レンダラ (render-feeds.mjs)"]
+        OGP["OGP画像・要約補完 (ogp.ts)"]
+        RENDER["2系統エスケープ分離レンダラ (render-feeds.ts)"]
         VALID["品質ゲート (0件ガード / 制御文字 / xmllint)"]
     end
 
@@ -101,7 +101,7 @@ flowchart LR
 | 排除した依存 | よくある故障パターン | 本プロジェクトの設計 |
 | --- | --- | --- |
 | **CSS クラス名への依存** | Next.js / CSS Modules 等のサイト改修でクラス名（例：`PublicationList` → 難読化ハッシュ `bxgyUW_row`）が変わり、セレクタ待機タイムアウトや0件化で停止する | **CSS クラス名を一切参照せず**、セマンティック要素（`<article>`、`<h2>`〜`<h4>`、`<time>`、`a[href]`）と `sitemap.xml`（`<lastmod>`）のみで抽出。フラッグシップモデル特有のルート直下 URL（`/claude-*` 等）も網羅 |
-| **ヘッドレスブラウザ依存** | Playwright / Chromium の毎回インストールでビルドが重くなり、JS ハイドレーション遅延やタイムアウトで頻繁にジョブが落ちる | SSR HTML と XML を標準 `fetch` + `cheerio` のみで高速解析（`100〜700ms`）。ランタイム依存パッケージも `feed` と `cheerio` の2つのみに限定 |
+| **ヘッドレスブラウザ・トランスパイラ依存** | Playwright / Chromium の毎回インストールでビルドが重くなったり、`tsx` / `ts-node` 等の実行時トランスパイラ依存が Node 更新時に壊れる | SSR HTML と XML を標準 `fetch` + `cheerio` のみで高速解析（`100〜700ms`）。TypeScript も **Node.js 26 標準の Type Stripping（ビルドレス直接実行）** を採用し、本番ランタイム依存を `feed` と `cheerio` の2つのみに限定 |
 | **公開プロキシ（`rsshub.app` 等）依存** | GitHub Actions のデータセンター IP が Cloudflare に `403` ブロックされたり、共有インスタンスの混雑（`503`）に巻き込まれて単一障害点になる | ジョブ内の `services:` で自分専用コンテナを `127.0.0.1:1200` に一時起動。さらにローカル開発時は Docker 未導入でも自動スキップして動作 |
 | **単一経路・無監視への依存** | 抽出結果が0件になっても気づかず空フィードを配信したり、数ヶ月間エラー放置になる | ① `rsshubFallbackRoute` 自動切り替え → ② 異常減少時のデプロイ中止ガード（前回フィード保護） → ③ `external-test.yml` による障害 Issue 自動起票の3段防御 |
 
@@ -123,18 +123,18 @@ flowchart LR
     SPLIT -->|"Web / 購読バンドル"| WEB_OUT["index.html / feeds.opml"]
 ```
 
-### 3.1 APIキー不要のルールベース抽出 (`filter.mjs`)
+### 3.1 APIキー不要のルールベース抽出 (`filter.ts`)
 - **ハード除外**：導入事例（`/business/customer-stories/`、`Customer Solutions` カテゴリ）、IPO・S-1 等の財務発表、人事発表、EOL 告知、週次雑多まとめ（`AWS Weekly Roundup:`）を除外。
 - **重み付けスコアリング**：フロンティアモデル名（`GPT`, `Codex`, `Claude`, `Gemini`, `Genie`, `Grok`, `Amazon Nova`, `Chronos` 等）、機能・API シグナル、安全性・アライメント研究語を加点し、リリース動詞を伴わない一般提携 PR を減点して `minScore` 以上のみを採用します。
 
-### 3.2 OGP ローリングキャッシュと自動掃除 (`ogp.mjs`)
+### 3.2 OGP ローリングキャッシュと自動掃除 (`ogp.ts`)
 - 公式 RSS にアイキャッチ画像や `<description>` が欠けている記事に対し、対象ページの `og:image` / `twitter:image` および `og:description` を取得して補完します。
 - `#` フラグメントを除いたページ URL 単位でキャッシュするため、同一ページ内の複数リリースノート見出しに対してリクエストは1回しか発生しません。
 - GitHub Actions のキャッシュは同一キーを上書きできないため、`key: ${{ runner.os }}-ogp-${{ github.run_id }}` と `restore-keys: ${{ runner.os }}-ogp-` によるローリングキャッシュを採用し、起動時に **30日を超えた古いエントリを自動削除（Prune）** して肥大化を防ぎます。
 
-### 3.3 XML / JSON エスケープ分離と決定的出力 (`text.mjs`, `render-feeds.mjs`)
+### 3.3 XML / JSON エスケープ分離と決定的出力 (`text.ts`, `render-feeds.ts`)
 - **エスケープ分離**：Atom の `<title type="html">` や RSS の `<description>` はリーダー側で HTML として解釈されるため、`<think>` のようなタグ記法をエスケープしないとタグごと消えてしまいます。一方 JSON Feed の `title` / `summary` はプレーンテキスト仕様のため、XML 用と JSON 用で `Feed` インスタンスを分離生成しています。
-- **制御文字除去**：XML 1.0 で不正となる制御文字（`U+0000`〜`U+001F` の制御コード、`U+007F`〜`U+009F`）および孤立サロゲートをサニタイズし、`validate.mjs` と `xmllint --noout` で二重検査します。
+- **制御文字除去**：XML 1.0 で不正となる制御文字（`U+0000`〜`U+001F` の制御コード、`U+007F`〜`U+009F`）および孤立サロゲートをサニタイズし、`validate.ts` と `xmllint --noout` で二重検査します。
 - **決定的ビルド（Deterministic Output）**：フィードの `lastBuildDate` / `updated` を実行時刻ではなく「最新記事の公開日時」に固定しています。記事に変化がなければバイト列が完全一致し、CDN の `ETag` / `304 Not Modified` が有効に機能します。
 
 ---
@@ -146,7 +146,7 @@ flowchart LR
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
 | [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11,23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP キャッシュ復元、フィード生成・新着差分 Step Summary 出力、`xmllint` 検証、GitHub Pages デプロイ |
-| [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | 外部通信に依存しない高速な内部ユニットテスト（フィルタ・エスケープ・OGP Prune・フォールバック検証） |
+| [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
 | [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全18ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメントまたは障害 Issue 自動連携 |
 | [`keepalive.yml`](../.github/workflows/keepalive.yml) | 毎月1日・15日 (`23 5 1,15 * *`) | `gh workflow enable` API で定期実行ワークフローの60日無活動タイマーを履歴汚染なしで自動延長 |
 
@@ -163,9 +163,9 @@ GitHub Actions の `on: schedule` は共有キュー上のベストエフォー�
 ```mermaid
 sequenceDiagram
     participant Cron as GitHub Actions (週次 / PR)
-    participant Test as check-sources.mjs
+    participant Test as check-sources.ts
     participant Sites as 各AIラボ公式サイト & RSSHub
-    participant Report as report-external-test.mjs
+    participant Report as report-external-test.ts
     participant GH as GitHub PR / Issues
 
     Cron->>Test: 外部疎通・構造チェック実行
@@ -203,25 +203,27 @@ frontier-ai-rss/
 ├─ docs/
 │  └─ architecture.md           # アーキテクチャ設計書（本ファイル）
 ├─ scripts/
-│  ├─ generate.mjs              # フィード・OPML・HTML生成エントリポイント
-│  ├─ validate.mjs              # 制御文字・xmllint・日付・JSON Feed検証
-│  ├─ report-external-test.mjs  # 外部テスト結果のPRコメント/Issue連携
+│  ├─ generate.ts               # フィード・OPML・HTML生成エントリポイント
+│  ├─ validate.ts               # 制御文字・xmllint・日付・JSON Feed検証
+│  ├─ report-external-test.ts   # 外部テスト結果のPRコメント/Issue/Summary連携
 │  └─ lib/
-│     ├─ collect.mjs            # 取得オーケストレーション & 自動フォールバック
-│     ├─ filter.mjs             # ルールベース関連度スコアリング
-│     ├─ http.mjs               # 指数バックオフ付きHTTPクライアント
-│     ├─ ogp.mjs                # キャッシュ・Prune付きOGP補完
-│     ├─ parsers.mjs            # RSS/Atom・各ラボHTML・Sitemapパーサ
-│     ├─ render-feeds.mjs       # XML/JSON分離フィード・OPML生成
-│     ├─ render-html.mjs        # ダークモード対応Web一覧ページ生成
-│     ├─ rsshub.mjs             # セルフホストRSSHubクライアント
-│     ├─ summary.mjs            # 前回配信フィードとの新着差分判定 & Actions Step Summary生成
-│     └─ text.mjs               # 制御文字除去・XML/HTMLエスケープ
+│     ├─ collect.ts             # 取得オーケストレーション & 自動フォールバック
+│     ├─ filter.ts              # ルールベース関連度スコアリング
+│     ├─ http.ts                # 指数バックオフ付きHTTPクライアント
+│     ├─ ogp.ts                 # キャッシュ・Prune付きOGP補完
+│     ├─ parsers.ts             # RSS/Atom・各ラボHTML・Sitemapパーサ
+│     ├─ render-feeds.ts        # XML/JSON分離フィード・OPML生成
+│     ├─ render-html.ts         # ダークモード対応Web一覧ページ生成
+│     ├─ rsshub.ts              # セルフホストRSSHubクライアント
+│     ├─ summary.ts             # 前回配信フィードとの新着差分判定 & Actions Step Summary生成
+│     ├─ text.ts                # 制御文字除去・XML/HTMLエスケープ
+│     └─ types.ts               # 判別共用体による共通型定義 & sources.json バリデータ
 ├─ tests/
-│  ├─ feeds.test.mjs            # 内部ユニットテスト
+│  ├─ feeds.test.ts             # 内部ユニットテスト
 │  └─ external/
-│     └─ check-sources.mjs      # 外部ソース死活・構造検査スクリプト
+│     └─ check-sources.ts       # 外部ソース死活・構造検査スクリプト
 ├─ docker-compose.yml           # ローカル検証用RSSHubコンテナ定義
 ├─ mise.toml                    # Node.js 26 / pnpm バージョン & タスク定義
+├─ tsconfig.json                # Node 26 ネイティブTS実行向け厳格型チェック設定
 └─ package.json
 ```

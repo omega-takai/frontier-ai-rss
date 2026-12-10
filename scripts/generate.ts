@@ -2,18 +2,30 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { collectSourceItems } from './lib/collect.mjs';
-import { evaluateFrontierRelevance } from './lib/filter.mjs';
-import { enrichItemsWithOgp } from './lib/ogp.mjs';
-import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from './lib/render-feeds.mjs';
-import { buildIndexHtml, buildLabsHtml } from './lib/render-html.mjs';
-import { buildStepSummaryMarkdown, detectNewItems, loadPreviousBaseline } from './lib/summary.mjs';
+import { collectSourceItems } from './lib/collect.ts';
+import { evaluateFrontierRelevance } from './lib/filter.ts';
+import { enrichItemsWithOgp } from './lib/ogp.ts';
+import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from './lib/render-feeds.ts';
+import { buildIndexHtml, buildLabsHtml } from './lib/render-html.ts';
+import { buildStepSummaryMarkdown, detectNewItems, loadPreviousBaseline } from './lib/summary.ts';
+import { parseSourcesConfig, type FeedItem, type LabSourceStats } from './lib/types.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
 
-function parseArgs(argv) {
-  const args = {
+interface GenerateCliArgs {
+  fixturesDir: string | null;
+  outDir: string;
+  prevDir: string | null;
+  summaryFile: string | null;
+  cacheFile: string;
+  skipOgp: boolean;
+  requireRsshub: boolean;
+  strictAllLabs: boolean;
+}
+
+function parseArgs(argv: string[]): GenerateCliArgs {
+  const args: GenerateCliArgs = {
     fixturesDir: null,
     outDir: join(ROOT_DIR, 'public'),
     prevDir: null,
@@ -46,10 +58,14 @@ function parseArgs(argv) {
   return args;
 }
 
-async function main() {
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function main(): Promise<void> {
   const args = parseArgs(process.argv);
   const configRaw = await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8');
-  const config = JSON.parse(configRaw);
+  const config = parseSourcesConfig(configRaw);
 
   const siteUrl = (process.env.SITE_URL || config.site.defaultBaseUrl).replace(/\/$/, '');
   const outDir = args.outDir;
@@ -70,11 +86,11 @@ async function main() {
     mkdir(labsPageDir, { recursive: true }),
   ]);
 
-  const labItemsMap = new Map();
-  const labSourceStatsMap = new Map();
-  const allFilteredItems = [];
-  const sourceErrors = [];
-  const sourceWarnings = [];
+  const labItemsMap = new Map<string, FeedItem[]>();
+  const labSourceStatsMap = new Map<string, LabSourceStats>();
+  const allFilteredItems: FeedItem[] = [];
+  const sourceErrors: string[] = [];
+  const sourceWarnings: string[] = [];
 
   console.log(`[generate] Site URL: ${siteUrl}`);
   if (args.fixturesDir) {
@@ -82,8 +98,8 @@ async function main() {
   }
 
   for (const lab of config.labs) {
-    const rawLabItems = [];
-    const labStats = {
+    const rawLabItems: FeedItem[] = [];
+    const labStats: LabSourceStats = {
       total: lab.sources.length,
       ok: 0,
       fallback: 0,
@@ -124,7 +140,7 @@ async function main() {
         }
       } catch (err) {
         labStats.failed++;
-        const msg = `[${lab.id}] ${source.label} failed: ${err.message || err}`;
+        const msg = `[${lab.id}] ${source.label} failed: ${formatError(err)}`;
         console.error(`  ✗ ${msg}`);
         sourceErrors.push(msg);
         sourceWarnings.push(msg);
@@ -133,7 +149,7 @@ async function main() {
 
     labSourceStatsMap.set(lab.id, labStats);
 
-    const filtered = [];
+    const filtered: FeedItem[] = [];
     for (const item of rawLabItems) {
       const result = evaluateFrontierRelevance(item, config.filter);
       if (result.keep) {
@@ -286,10 +302,10 @@ async function main() {
   }
 }
 
-main().catch(async (err) => {
+main().catch(async (err: unknown) => {
   console.error('[generate] Fatal error:', err);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const errMd = `## ❌ フィード生成エラー\n\n\`\`\`text\n${err?.message || err}\n\`\`\`\n`;
+    const errMd = `## ❌ フィード生成エラー\n\n\`\`\`text\n${formatError(err)}\n\`\`\`\n`;
     await appendFile(process.env.GITHUB_STEP_SUMMARY, errMd, 'utf8').catch(() => {});
   }
   process.exitCode = 1;

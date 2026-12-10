@@ -6,7 +6,7 @@ export const INVALID_CONTROL_CHARS_RE = /[\x00-\x08\x0B-\x0C\x0E-\x1F\x7F-\x9F]/
  * Remove XML-illegal control characters, BOM, and lone UTF-16 surrogates,
  * then collapse whitespace into single spaces.
  */
-export function sanitizePlainText(input) {
+export function sanitizePlainText(input: unknown): string {
   if (input === null || input === undefined) return '';
   let str = String(input);
   if (typeof str.toWellFormed === 'function') {
@@ -23,7 +23,7 @@ export function sanitizePlainText(input) {
  * Escape plain text so it renders verbatim when parsed as HTML
  * (used for RSS `<description>`, Atom `<title type="html">` / `<summary type="html">`, and HTML snippets).
  */
-export function escapeHtmlText(input) {
+export function escapeHtmlText(input: unknown): string {
   return sanitizePlainText(input)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -33,7 +33,7 @@ export function escapeHtmlText(input) {
 /**
  * Escape text for XML attributes (`"`, `'`, `&`, `<`, `>`).
  */
-export function escapeXmlAttr(input) {
+export function escapeXmlAttr(input: unknown): string {
   return sanitizePlainText(input)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

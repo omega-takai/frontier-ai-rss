@@ -1,12 +1,13 @@
 import * as cheerio from 'cheerio';
-import { sanitizePlainText } from './text.mjs';
+import { sanitizePlainText } from './text.ts';
+import type { FeedItem, LabSummary } from './types.ts';
 
 const MAX_SUMMARY_LENGTH = 280;
 
 /**
  * Normalize whitespace, strip HTML tags, decode double-escaped entities, and remove illegal control chars.
  */
-export function decodeEntities(rawText) {
+export function decodeEntities(rawText: string | null | undefined): string {
   if (!rawText) return '';
   const cleanedRaw = sanitizePlainText(rawText);
   let text = cheerio.load(`<div>${cleanedRaw}</div>`)('div').text();
@@ -16,7 +17,7 @@ export function decodeEntities(rawText) {
   return sanitizePlainText(text);
 }
 
-export function cleanExcerpt(rawHtmlOrText, fallbackText = '') {
+export function cleanExcerpt(rawHtmlOrText: string | null | undefined, fallbackText = ''): string {
   if (!rawHtmlOrText) return fallbackText;
   const text = decodeEntities(rawHtmlOrText);
   if (!text) return fallbackText;
@@ -27,7 +28,7 @@ export function cleanExcerpt(rawHtmlOrText, fallbackText = '') {
 /**
  * Canonicalize an article URL to absolute form without tracking query strings.
  */
-export function normalizeUrl(rawUrl, baseUrl) {
+export function normalizeUrl(rawUrl: string | null | undefined, baseUrl: string): string | null {
   if (!rawUrl) return null;
   try {
     const u = new URL(rawUrl.trim(), baseUrl);
@@ -43,8 +44,8 @@ export function normalizeUrl(rawUrl, baseUrl) {
 /**
  * Parse a sitemap.xml into a Map<canonicalPathOrUrl, Date>.
  */
-export function parseSitemapDates(xmlText) {
-  const map = new Map();
+export function parseSitemapDates(xmlText: string): Map<string, Date> {
+  const map = new Map<string, Date>();
   if (!xmlText) return map;
   const $ = cheerio.load(xmlText, { xmlMode: true });
   $('url').each((_, el) => {
@@ -68,9 +69,12 @@ export function parseSitemapDates(xmlText) {
 /**
  * Parse standard RSS 2.0 or Atom 1.0 XML feeds (OpenAI, Google DeepMind, Google Gemini).
  */
-export function parseXmlFeed(xmlText, { baseUrl, lab }) {
+export function parseXmlFeed(
+  xmlText: string,
+  { baseUrl, lab }: { baseUrl: string; lab: LabSummary }
+): FeedItem[] {
   const $ = cheerio.load(xmlText, { xmlMode: true });
-  const items = [];
+  const items: FeedItem[] = [];
 
   const isAtom = $('feed > entry').length > 0;
   if (isAtom) {
@@ -169,16 +173,26 @@ const ANTHROPIC_NON_ARTICLE_SLUGS = new Set([
   '/news/company',
 ]);
 
+export interface ParseAnthropicOptions {
+  baseUrl: string;
+  pathPrefix?: string;
+  sitemapDates?: Map<string, Date>;
+  lab: LabSummary;
+}
+
 /**
  * Parse Anthropic Newsroom / Research / Engineering SSR HTML using semantic selectors
  * (`[data-listing-row]`, `article`, `time`, `h2/h3`, `p`) — avoiding hashed CSS module classes,
  * and supporting root-level flagship model launch URLs (e.g. `/claude-opus-5-5`, `/claude-fable-and-mythos-5-2`).
  */
-export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', sitemapDates = new Map(), lab }) {
+export function parseAnthropicHtml(
+  htmlText: string,
+  { baseUrl, pathPrefix = '/news/', sitemapDates = new Map(), lab }: ParseAnthropicOptions
+): FeedItem[] {
   const $ = cheerio.load(htmlText);
-  const byUrl = new Map();
+  const byUrl = new Map<string, FeedItem>();
 
-  const isArticlePath = (href) => {
+  const isArticlePath = (href: string): boolean => {
     if (!href || !href.startsWith('/')) return false;
     const clean = href.split('?')[0].split('#')[0].replace(/\/$/, '');
     if (!clean) return false;
@@ -194,7 +208,7 @@ export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', s
     );
   };
 
-  const upsert = (candidate) => {
+  const upsert = (candidate: FeedItem): void => {
     const existing = byUrl.get(candidate.url);
     if (!existing) {
       byUrl.set(candidate.url, candidate);
@@ -202,7 +216,7 @@ export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', s
     }
     if (!existing.summary && candidate.summary) existing.summary = candidate.summary;
     if (!existing.publishedAt && candidate.publishedAt) existing.publishedAt = candidate.publishedAt;
-    if (existing.categories.length === 0 && candidate.categories.length > 0) {
+    if ((existing.categories?.length || 0) === 0 && (candidate.categories?.length || 0) > 0) {
       existing.categories = candidate.categories;
     }
   };
@@ -211,10 +225,10 @@ export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', s
   // Handles both <a><h3>Title</h3><p>Summary</p></a> (/news) and <h3><a href="...">Title</a></h3><p>Summary</p> (/research)
   $('article, [data-listing-row]').each((_, el) => {
     const $block = $(el);
-    let articleHref = null;
+    let articleHref: string | null = null;
     let title = '';
     let summary = '';
-    const categories = [];
+    const categories: string[] = [];
 
     $block.find('a[href^="/"]').each((__, a) => {
       const $a = $(a);
@@ -277,32 +291,40 @@ export function parseAnthropicHtml(htmlText, { baseUrl, pathPrefix = '/news/', s
   return [...byUrl.values()];
 }
 
+export interface ParseGrokPortalOptions {
+  baseUrl: string;
+  sitemapDates?: Map<string, Date>;
+  mode?: 'news' | 'changelog';
+  lab: LabSummary;
+}
+
 /**
  * Parse Grok official News (`https://grok.com/news`) and Product Changelog (`https://grok.com/product/changelog`),
  * covering Grok Build, Grok Bot, Grok Voice, and major Grok model/product announcements.
  */
 export function parseGrokPortalHtml(
-  htmlText,
-  { baseUrl, sitemapDates = new Map(), mode = 'news', lab }
-) {
+  htmlText: string,
+  { baseUrl, sitemapDates = new Map(), mode = 'news', lab }: ParseGrokPortalOptions
+): FeedItem[] {
   const $ = cheerio.load(htmlText);
-  const byUrl = new Map();
+  const byUrl = new Map<string, FeedItem>();
 
-  const selector =
-    mode === 'changelog' ? 'a[href*="/changelog#"]' : 'a[href^="/news/"]';
+  const selector = mode === 'changelog' ? 'a[href*="/changelog#"]' : 'a[href^="/news/"]';
 
-  const upsert = (candidate) => {
+  const upsert = (candidate: FeedItem): void => {
     const existing = byUrl.get(candidate.url);
     if (!existing) {
       byUrl.set(candidate.url, candidate);
       return;
     }
-    if ((existing.needsSummaryEnrichment && !candidate.needsSummaryEnrichment) ||
-        (candidate.summary?.length || 0) > (existing.summary?.length || 0)) {
+    if (
+      (existing.needsSummaryEnrichment && !candidate.needsSummaryEnrichment) ||
+      (candidate.summary?.length || 0) > (existing.summary?.length || 0)
+    ) {
       existing.summary = candidate.summary;
       existing.needsSummaryEnrichment = candidate.needsSummaryEnrichment;
     }
-    if (existing.categories.length === 0 && candidate.categories.length > 0) {
+    if ((existing.categories?.length || 0) === 0 && (candidate.categories?.length || 0) > 0) {
       existing.categories = candidate.categories;
     }
   };
@@ -372,7 +394,7 @@ export function parseGrokPortalHtml(
         .get()
         .filter((t) => t && !/^\d+\s*min\s*read$/i.test(t) && !/^read(\s+the\s+post)?$/i.test(t));
 
-      const remaining = [];
+      const remaining: string[] = [];
       for (const t of leafTexts) {
         if (!dateStr && parseDateSafe(t) && /\b202\d\b/.test(t)) {
           dateStr = t;
@@ -426,12 +448,21 @@ export function parseGrokPortalHtml(
   return [...byUrl.values()];
 }
 
+export interface ParseXaiNewsOptions {
+  baseUrl: string;
+  sitemapDates?: Map<string, Date>;
+  lab: LabSummary;
+}
+
 /**
  * Parse xAI / SpaceXSI news page (`https://spacexsi.com/news`) combined with sitemap dates.
  */
-export function parseXaiNewsHtml(htmlText, { baseUrl, sitemapDates = new Map(), lab }) {
+export function parseXaiNewsHtml(
+  htmlText: string,
+  { baseUrl, sitemapDates = new Map(), lab }: ParseXaiNewsOptions
+): FeedItem[] {
   const $ = cheerio.load(htmlText);
-  const byUrl = new Map();
+  const byUrl = new Map<string, FeedItem>();
 
   $('a[href^="/news/"]').each((_, a) => {
     const $a = $(a);
@@ -447,7 +478,7 @@ export function parseXaiNewsHtml(htmlText, { baseUrl, sitemapDates = new Map(), 
     const rawTime = $time.attr('datetime') || $time.text().trim();
 
     let title = '';
-    const categories = [];
+    const categories: string[] = [];
 
     // Case A: Hero button link with `<span class="sr-only">: Introducing Grok 4.7</span>`
     const srOnly = $a.find('.sr-only').text().replace(/^:\s*/, '').replace(/\s+/g, ' ').trim();
@@ -508,19 +539,28 @@ export function parseXaiNewsHtml(htmlText, { baseUrl, sitemapDates = new Map(), 
   return [...byUrl.values()];
 }
 
+export interface ParseXaiReleaseNotesOptions {
+  canonicalBaseUrl: string;
+  lab: LabSummary;
+  referenceYear?: number;
+}
+
 /**
  * Parse Grok / xAI Developer Release Notes (`https://docs.grok.com/developers/release-notes`).
  */
-export function parseXaiReleaseNotesHtml(htmlText, { canonicalBaseUrl, lab, referenceYear = 2026 }) {
+export function parseXaiReleaseNotesHtml(
+  htmlText: string,
+  { canonicalBaseUrl, lab, referenceYear = 2026 }: ParseXaiReleaseNotesOptions
+): FeedItem[] {
   const $ = cheerio.load(htmlText);
-  const items = [];
+  const items: FeedItem[] = [];
 
   // Infer current/reference year from sitemap or explicit 4-digit year in page if available, defaulting to 2026
   let currentYear = referenceYear;
-  let lastMonthIndex = null;
+  let lastMonthIndex: number | null = null;
 
   $('h2, h3[id]').each((_, el) => {
-    const tag = el.tagName?.toLowerCase();
+    const tag = 'tagName' in el ? el.tagName?.toLowerCase() : undefined;
     const $el = $(el);
 
     if (tag === 'h2') {
@@ -551,7 +591,11 @@ export function parseXaiReleaseNotesHtml(htmlText, { canonicalBaseUrl, lab, refe
     let dateLabel = '';
     $container.children('div').each((__, child) => {
       const txt = $(child).text().replace(/\s+/g, ' ').trim();
-      if (/^(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:,\s*\d{4})?$/i.test(txt)) {
+      if (
+        /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:,\s*\d{4})?$/i.test(
+          txt
+        )
+      ) {
         dateLabel = txt;
       }
     });
@@ -578,21 +622,31 @@ export function parseXaiReleaseNotesHtml(htmlText, { canonicalBaseUrl, lab, refe
   return items;
 }
 
-function isMonthYearOnly(text) {
+function isMonthYearOnly(text: string): boolean {
   return /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+202\d$/i.test(text.trim());
 }
 
-function monthIndexFromName(text) {
+function monthIndexFromName(text: string): number | null {
   const months = [
-    'january', 'february', 'march', 'april', 'may', 'june',
-    'july', 'august', 'september', 'october', 'november', 'december',
+    'january',
+    'february',
+    'march',
+    'april',
+    'may',
+    'june',
+    'july',
+    'august',
+    'september',
+    'october',
+    'november',
+    'december',
   ];
   const lower = text.trim().toLowerCase();
   const idx = months.findIndex((m) => lower.startsWith(m));
   return idx >= 0 ? idx : null;
 }
 
-export function parseDateSafe(input) {
+export function parseDateSafe(input: string | null | undefined): Date | null {
   if (!input) return null;
   const trimmed = String(input).trim();
   if (!trimmed) return null;
@@ -604,7 +658,10 @@ export function parseDateSafe(input) {
   }
 
   // English short date without timezone `Dec 5, 2026` or `4 Dec 2026` -> treat deterministically as UTC midnight
-  if (/^[A-Z][a-z]{2,8}\s+\d{1,2},\s*\d{4}$/.test(trimmed) || /^\d{1,2}\s+[A-Z][a-z]{2,8}\s+\d{4}$/.test(trimmed)) {
+  if (
+    /^[A-Z][a-z]{2,8}\s+\d{1,2},\s*\d{4}$/.test(trimmed) ||
+    /^\d{1,2}\s+[A-Z][a-z]{2,8}\s+\d{4}$/.test(trimmed)
+  ) {
     const d = new Date(`${trimmed} 00:00:00 UTC`);
     return Number.isNaN(d.getTime()) ? null : d;
   }
