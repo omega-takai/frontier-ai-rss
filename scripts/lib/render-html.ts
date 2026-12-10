@@ -598,7 +598,7 @@ export async function buildIndexHtml({
   latestDate,
 }: BuildIndexHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
-  const updatedIso = latestDate.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  const updatedJst = formatJstDateTime(latestDate);
 
   const filterButtonsHtml = [
     `<button class="${PILL_CLASS}" type="button" data-filter="all" aria-pressed="true">すべて (${combinedItems.length})</button>`,
@@ -754,7 +754,7 @@ export async function buildIndexHtml({
       </div>
 
       <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-muted">
-        <span>最新記事日時: <strong class="font-mono font-semibold text-ink">${esc(updatedIso)}</strong></span>
+        <span>最新記事日時: <time class="font-mono font-semibold text-ink" datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time></span>
         <span>12時間おき自動更新 (08:23 / 20:23 JST)</span>
         <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
       </div>`;
@@ -880,6 +880,11 @@ export async function buildLabsHtml({
 
 function formatShortDate(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+function formatJstDateTime(date: Date): string {
+  const jst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+  return `${jst.toISOString().slice(0, 16).replace('T', ' ')} JST`;
 }
 
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;

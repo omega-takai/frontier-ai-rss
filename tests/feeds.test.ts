@@ -353,6 +353,9 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.ok(html.includes('data-date="2026-12-04"'));
   assert.ok(html.includes('2026年12月4日 (金)'));
   assert.ok(html.includes('class="date-rule '));
+  // Latest article timestamp rendered in JST (2026-12-08T10:00:00Z -> 2026-12-08 19:00 JST)
+  assert.ok(html.includes('2026-12-08 19:00 JST'));
+  assert.equal(html.includes('10:00 UTC'), false);
   // Slack-style clickable date-jump triggers & single shared popover
   assert.ok(html.includes('data-date-trigger="2026-12-08"'));
   assert.ok(html.includes('aria-controls="date-jump-popover"'));
