@@ -101,7 +101,7 @@ flowchart LR
 | 排除した依存 | よくある故障パターン | 本プロジェクトの設計 |
 | --- | --- | --- |
 | **CSS クラス名への依存** | Next.js / CSS Modules 等のサイト改修でクラス名（例：`PublicationList` → 難読化ハッシュ `bxgyUW_row`）が変わり、セレクタ待機タイムアウトや0件化で停止する | **CSS クラス名を一切参照せず**、セマンティック要素（`<article>`、`<h2>`〜`<h4>`、`<time>`、`a[href]`）と `sitemap.xml`（`<lastmod>`）のみで抽出。フラッグシップモデル特有のルート直下 URL（`/claude-*` 等）も網羅 |
-| **ヘッドレスブラウザ・トランスパイラ依存** | Playwright / Chromium の毎回インストールでビルドが重くなったり、`tsx` / `ts-node` 等の実行時トランスパイラ依存が Node 更新時に壊れる | SSR HTML と XML を標準 `fetch` + `cheerio` のみで高速解析（`100〜700ms`）。TypeScript も **Node.js 26 標準の Type Stripping（ビルドレス直接実行）** を採用し、本番ランタイム依存を `feed` と `cheerio` の2つのみに限定 |
+| **ヘッドレスブラウザ・トランスパイラ依存** | Playwright / Chromium の毎回インストールでビルドが重くなったり、`tsx` / `ts-node` 等の実行時トランスパイラ依存が Node 更新時に壊れる | SSR HTML と XML を標準 `fetch` + `cheerio` のみで高速解析（`100〜700ms`）。TypeScript も **Node.js 26 標準の Type Stripping（ビルドレス直接実行）** を採用し、本番ランタイム依存を `feed`・`cheerio`・`tailwindcss`（サブ依存0）の3つのみに限定 |
 | **公開プロキシ（`rsshub.app` 等）依存** | GitHub Actions のデータセンター IP が Cloudflare に `403` ブロックされたり、共有インスタンスの混雑（`503`）に巻き込まれて単一障害点になる | ジョブ内の `services:` で自分専用コンテナを `127.0.0.1:1200` に一時起動。さらにローカル開発時は Docker 未導入でも自動スキップして動作 |
 | **単一経路・無監視への依存** | 抽出結果が0件になっても気づかず空フィードを配信したり、数ヶ月間エラー放置になる | ① `rsshubFallbackRoute` 自動切り替え → ② 異常減少時のデプロイ中止ガード（前回フィード保護） → ③ `external-test.yml` による障害 Issue 自動起票の3段防御 |
 

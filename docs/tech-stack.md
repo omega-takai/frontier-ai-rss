@@ -10,7 +10,7 @@
 長期にわたって無人・自動で動き続ける RSS アグリゲータを構築するため、以下の4原則を選定基準としています。
 
 1. **ゼロランニングコスト・ゼロインフラ保守**：常時稼働サーバー、外部データベース、有料 API キーを一切持たず、GitHub の無料枠のみで完結すること。
-2. **本番ランタイム依存の極小化**：サードパーティ製パッケージの破壊的変更や放置によるビルド停止を防ぐため、標準機能で代替できるものは極力 Node.js / OS 標準機能を使うこと（本番 `dependencies` は `cheerio` と `feed` の2パッケージのみ）。
+2. **本番ランタイム依存の極小化**：サードパーティ製パッケージの破壊的変更や放置によるビルド停止を防ぐため、標準機能で代替できるものは極力 Node.js / OS 標準機能を使うこと（本番 `dependencies` は `cheerio`・`feed`・純粋JS版 `tailwindcss`（サブ依存0）の3パッケージのみ）。
 3. **決定論的（Deterministic）かつ Fail-safe であること**：同じ入力に対して常に同一バイト列を出力して CDN の `ETag` / `304 Not Modified` を活かし、障害時は壊れたフィードで上書きせず前回配信を維持すること。
 4. **標準仕様への忠実準拠**：RSS 2.0 / Atom 1.0 / JSON Feed 1.1 / OPML 2.0 およびモダン Web 標準（セマンティック HTML・アクセシビリティ・ダークモード）に準拠すること。
 
@@ -27,10 +27,11 @@ flowchart TB
         NTEST["node:test + xmllint (単体テスト & XML構文検査)"]
     end
 
-    subgraph Runtime["実行ランタイム (本番 dependencies = 2個のみ)"]
+    subgraph Runtime["実行ランタイム (本番 dependencies = 3個のみ)"]
         NODE["Node.js 26 (Native Type Stripping / 標準 fetch)"]
         CHEERIO["cheerio (高速 XML / SSR HTML 解析)"]
         FEED["feed (RSS 2.0 / Atom 1.0 / JSON Feed 生成)"]
+        TW["tailwindcss v4 (サブ依存0・インメモリ静的CSS出力)"]
         RSSHUB["diygod/rsshub (Actions Service Container 補助・冗長系)"]
     end
 
@@ -51,7 +52,7 @@ flowchart TB
 | **収集フォールバック** | **RSSHub**（Docker Service Container） | 公式 RSS 非提供ページの補完、およびプライマリ取得失敗時の二重系フォールバック |
 | **記事分類・フィルタ** | **決定論的ルールベース分類器** | API キー不要・ミリ秒単位でのフロンティアモデル記事抽出と PR ノイズ除外 |
 | **フィード生成・検証** | **`feed`** + **`xmllint` (`libxml2-utils`)** | XML/JSON 二系統エスケープ分離出力と、C 製 XML パーサによる厳密な整形式検証 |
-| **Web GUI** | **静的 HTML + Modern CSS + Vanilla JS** | `light-dark()`, `subgrid`, `:has()` を用いたフレームワークレスの2画面 UI |
+| **Web GUI** | **Tailwind CSS v4 (インメモリ静的展開) + Vanilla JS** | サブ依存0の `tailwindcss` コアで `generate.ts` 実行中に必要なクラスだけを静的 `<style>` 出力（ビルド工程なし・FOUCなし） |
 | **CI/CD・配信・状態管理** | **GitHub Actions** + **GitHub Pages** | Artifact 2ジョブ分離デプロイ、OGP ローリングキャッシュ、Step Summary 新着可視化 |
 
 ---
@@ -120,11 +121,13 @@ flowchart TB
 
 ---
 
-### 3.7 Web フロントエンド：フレームワークレス HTML + モダン標準 CSS
+### 3.7 Web フロントエンド：Tailwind CSS v4 インメモリ静的生成（ビルドレス・CDN非依存）
 
 | 選択肢 | 判定 | 評価・トレードオフ |
 | --- | --- | --- |
-| **静的 HTML テンプレート + Modern CSS + Vanilla JS** | **採用** | ビルドステップ不要・外部 JS バンドルゼロで即座に表示される。`color-scheme: light dark` + `light-dark()` によるダークモード、CSS Grid `subgrid` によるカード整列、`:has()` による空日付セクション自動非表示など、現在のブラウザ標準機能だけで要件を美しく満たせる |
+| **純粋JS版 `tailwindcss` v4 による `generate.ts` 内インメモリ静的 `<style>` 生成** | **採用** | `tailwindcss` v4 コアは **サブ依存が完全に 0 個** の純粋 JS ライブラリであり、`compile()` API により `node scripts/generate.ts` の中で実際に使われているクラスだけを数ミリ秒で静的 CSS（十数 KB）へ展開して `<head>` にインライン出力できる。**別個の CSS ビルド工程ゼロ・FOUC（チラつき）ゼロ・外部 CDN 依存ゼロ**を同時に満たす |
+| Tailwind Play CDN (`@tailwindcss/browser@4`) | 不採用 | `npm` 追加すら不要で手軽だが、実態は「訪問者のブラウザ上で毎回約100KBの JS コンパイラを走らせて動的 CSS 注入する試作用スクリプト」であり、初回描画時の FOUC リスクや `cdn.jsdelivr.net` への外部通信依存が生じる |
+| `@tailwindcss/cli` / Vite / PostCSS ビルドパイプライン | 不採用 | ネイティブバイナリ依存や別個の CSS ビルドステップが増え、`node scripts/generate.ts` 単発実行のシンプルさが損なわれる |
 | React / Next.js / Astro 等の SSG フレームワーク | 不採用 | フィード購読ハブ2画面（タイムライン＋ラボ別一覧）に対してフロントエンド用のビルドパイプラインと数十個の npm 依存を抱えるのはオーバーエンジニアリングになる |
 
 ---

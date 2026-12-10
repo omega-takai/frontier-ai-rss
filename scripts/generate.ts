@@ -240,20 +240,21 @@ async function main(): Promise<void> {
     updatedDate: combinedOutputs.latestDate,
   });
 
-  const indexHtml = buildIndexHtml({
-    siteConfig: config.site,
-    siteUrl,
-    labs: config.labs,
-    combinedItems,
-    latestDate: combinedOutputs.latestDate,
-  });
-
-  const labsHtml = buildLabsHtml({
-    siteConfig: config.site,
-    siteUrl,
-    labs: config.labs,
-    labItemsMap,
-  });
+  const [indexHtml, labsHtml] = await Promise.all([
+    buildIndexHtml({
+      siteConfig: config.site,
+      siteUrl,
+      labs: config.labs,
+      combinedItems,
+      latestDate: combinedOutputs.latestDate,
+    }),
+    buildLabsHtml({
+      siteConfig: config.site,
+      siteUrl,
+      labs: config.labs,
+      labItemsMap,
+    }),
+  ]);
 
   await Promise.all([
     writeFile(join(outDir, 'feed.xml'), combinedOutputs.rss2, 'utf8'),

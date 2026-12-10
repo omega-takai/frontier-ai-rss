@@ -298,7 +298,7 @@ test('Anthropic parser captures root-level flagship model vanity URLs (/claude-*
   assert.deepEqual(items[0].categories, ['Announcements']);
 });
 
-test('Index HTML groups entries into semantic date sections with divider headers', () => {
+test('Index HTML groups entries into semantic date sections with divider headers and compiled Tailwind CSS v4', async () => {
   const items: FeedItem[] = [
     {
       id: 'https://openai.com/index/a',
@@ -335,7 +335,7 @@ test('Index HTML groups entries into semantic date sections with divider headers
     },
   ];
 
-  const html = buildIndexHtml({
+  const html = await buildIndexHtml({
     siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
     siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
     labs: [
@@ -352,13 +352,17 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.ok(html.includes('>2件</span>'));
   assert.ok(html.includes('data-date="2026-12-04"'));
   assert.ok(html.includes('2026年12月4日 (金)'));
-  assert.ok(html.includes('class="date-rule"'));
+  assert.ok(html.includes('class="date-rule '));
+  // Compiled Tailwind CSS v4 static stylesheet (zero external CDN script, zero FOUC)
+  assert.ok(html.includes('@layer utilities'));
+  assert.ok(html.includes('light-dark('));
+  assert.equal(html.includes('@tailwindcss/browser'), false);
   // Initial screen (`index.html`) shows all feeds timeline without the per-lab cards grid
-  assert.equal(html.includes('<div class="lab-grid">'), false);
+  assert.equal(html.includes('class="lab-grid '), false);
   assert.ok(html.includes('href="labs/"'));
 
-  // Separate Labs screen (`labs/index.html`) renders per-lab subscription cards
-  const labsHtml = buildLabsHtml({
+  // Separate Labs screen (`labs/index.html`) renders per-lab subscription cards with subgrid
+  const labsHtml = await buildLabsHtml({
     siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
     siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
     labs: [
@@ -368,7 +372,8 @@ test('Index HTML groups entries into semantic date sections with divider headers
     ],
     labItemsMap: new Map([['openai', [items[0]]]]),
   });
-  assert.ok(labsHtml.includes('<div class="lab-grid">'));
+  assert.ok(labsHtml.includes('class="lab-grid '));
+  assert.ok(labsHtml.includes('grid-template-rows: subgrid'));
   assert.ok(labsHtml.includes('aria-current="page">ラボ別フィード一覧</a>'));
   assert.ok(labsHtml.includes('../feeds/openai.xml'));
 });
