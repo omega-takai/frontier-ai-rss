@@ -31,7 +31,7 @@ https://omega-takai.github.io/frontier-ai-rss/
 
 ## 開発
 
-アーキテクチャの詳細は [`docs/architecture.md`](./docs/architecture.md) を参照してください。
+アーキテクチャは [`docs/architecture.md`](./docs/architecture.md)、技術選定とトレードオフは [`docs/tech-stack.md`](./docs/tech-stack.md) を参照してください。
 必要なツール（Node.js 26 / pnpm）は [`mise.toml`](./mise.toml) で定義しています。
 
 ```bash

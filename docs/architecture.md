@@ -1,6 +1,6 @@
 # アーキテクチャ設計 (`frontier-ai-rss`)
 
-本ドキュメントでは、`frontier-ai-rss` のシステム構成、データ収集・フォールバック戦略、フィード生成パイプライン、および運用監視ワークフローの設計を説明します。
+本ドキュメントでは、`frontier-ai-rss` のシステム構成、データ収集・フォールバック戦略、フィード生成パイプライン、および運用監視ワークフローの設計を説明します。各技術の選定理由と代替案のトレードオフについては [`docs/tech-stack.md`](./tech-stack.md) を参照してください。
 
 ---
 
@@ -201,7 +201,8 @@ frontier-ai-rss/
 ├─ data/
 │  └─ sources.json              # 対象AIラボ・取得元・抽出ルール定義
 ├─ docs/
-│  └─ architecture.md           # アーキテクチャ設計書（本ファイル）
+│  ├─ architecture.md           # アーキテクチャ設計書（本ファイル）
+│  └─ tech-stack.md             # 技術選定・代替案トレードオフ設計書
 ├─ scripts/
 │  ├─ generate.ts               # フィード・OPML・HTML生成エントリポイント
 │  ├─ validate.ts               # 制御文字・xmllint・日付・JSON Feed検証
