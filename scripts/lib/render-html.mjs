@@ -851,7 +851,7 @@ export function buildIndexHtml({ siteConfig, siteUrl, labs, combinedItems, lates
 
       <div class="status-bar">
         <span>最新記事日時: <strong class="mono">${esc(updatedIso)}</strong></span>
-        <span>6時間おき自動更新</span>
+        <span>12時間おき自動更新 (08:23 / 20:23 JST)</span>
         <a href="labs/" style="color: var(--brand); font-weight: 700;">ラボ別の個別フィードはこちら →</a>
       </div>`;
 

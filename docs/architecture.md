@@ -14,7 +14,7 @@
 ```mermaid
 flowchart TD
     subgraph Triggers["トリガー"]
-        T1["定期実行 cron (6時間おき)"]
+        T1["定期実行 cron (12時間おき)"]
         T2["コード・定義変更 push"]
         T3["手動実行 workflow_dispatch"]
     end
@@ -145,10 +145,18 @@ flowchart LR
 
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
-| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 6時間おき (`17 */6 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP キャッシュ復元、フィード生成、`xmllint` 検証、GitHub Pages デプロイ |
+| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11,23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP キャッシュ復元、フィード生成、`xmllint` 検証、GitHub Pages デプロイ |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | 外部通信に依存しない高速な内部ユニットテスト（フィルタ・エスケープ・OGP Prune・フォールバック検証） |
 | [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全18ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメントまたは障害 Issue 自動連携 |
 | [`keepalive.yml`](../.github/workflows/keepalive.yml) | 毎月1日・15日 (`23 5 1,15 * *`) | `gh workflow enable` API で定期実行ワークフローの60日無活動タイマーを履歴汚染なしで自動延長 |
+
+### cron スケジュールの混雑・ドロップ回避設計 (`update-feed.yml`)
+
+GitHub Actions の `on: schedule` は共有キュー上のベストエフォート実行であり、`0, 6, 12, 18 UTC` や毎時 `00, 30` 分には世界中のバッチが集中して数時間の遅延やジョブ破棄（ドロップ）が発生しやすくなります。これを抑えるため、`update-feed.yml` では **`23 11,23 * * *`** を採用しています。
+
+- **時間 (`11, 23` UTC)**：どちらも 24 と互いに素な素数のため、`*/2, */3, */4, */6, */8, */12` の周期バッチと一切衝突しません。
+- **分 (`23` 分)**：60 と互いに素な素数のため、`00, 30, */5, */10, */15, */20` をすべて外し、特に `23:23 UTC` は最大ピークである `00:00 UTC` の37分前に抜けられます。
+- **タイムゾーン整合**：日本時間の **朝 `08:23 JST`**（米国西海岸 `15:23 PST` で各AIラボの発表が出揃った直後）と **夜 `20:23 JST`** の1日2回配信されます。
 
 ### 外部ソース死活監視のセルフヒーリング動作 (`external-test.yml`)
 

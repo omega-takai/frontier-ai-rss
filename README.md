@@ -21,7 +21,7 @@ https://omega-takai.github.io/frontier-ai-rss/
 
 ## 収集対象
 
-取得元と抽出ルールは [`data/sources.json`](./data/sources.json) で管理しています（6時間おきに自動更新）。
+取得元と抽出ルールは [`data/sources.json`](./data/sources.json) で管理しています（12時間おきに自動更新）。
 
 - **OpenAI**: News / Developers Blog / Cookbook / ChatGPT Release Notes
 - **Anthropic**: Newsroom / Research / Engineering / Frontier Red Team
