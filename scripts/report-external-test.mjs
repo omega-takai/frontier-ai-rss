@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { appendFile, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const COMMENT_MARKER = '<!-- frontier-ai-rss-external-test -->';
@@ -82,6 +82,10 @@ async function main() {
   const runUrl = repo && runId ? `${serverUrl}/${repo}/actions/runs/${runId}` : '';
 
   const markdown = buildMarkdownReport(report, { runUrl });
+
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, `${markdown}\n`, 'utf8');
+  }
 
   if (token && repo) {
     if (eventName === 'pull_request' && eventPath) {

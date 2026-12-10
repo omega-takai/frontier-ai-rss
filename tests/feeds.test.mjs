@@ -15,6 +15,11 @@ import { parseAnthropicHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.
 import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.mjs';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.mjs';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.mjs';
+import {
+  buildStepSummaryMarkdown,
+  detectNewItems,
+  loadPreviousBaseline,
+} from '../scripts/lib/summary.mjs';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -452,4 +457,142 @@ test('Self-hosted RSSHub client supports pure rsshub routes and automatic primar
     resetRsshubAvailabilityCache();
     await new Promise((resolveClose) => server.close(resolveClose));
   }
+});
+
+test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids bottom-of-list backfill false positives', async () => {
+  const labs = [
+    { id: 'openai', name: 'OpenAI', sources: [{}, {}, {}, {}] },
+    { id: 'xai', name: 'xAI (Grok / SpaceXSI)', sources: [{}, {}, {}, {}] },
+  ];
+
+  const existingOpenai = {
+    id: 'https://openai.com/index/existing-post',
+    url: 'https://openai.com/index/existing-post',
+    title: 'Existing GPT Post',
+    summary: 'Already published.',
+    publishedAt: new Date('2026-12-08T10:00:00Z'),
+    labId: 'openai',
+    labName: 'OpenAI',
+  };
+  const newOpenai = {
+    id: 'https://openai.com/index/new-thinking-model',
+    url: 'https://openai.com/index/new-thinking-model',
+    title: 'Introducing GPT-5.5 <think> [Preview]',
+    summary: 'Brand new release.',
+    publishedAt: new Date('2026-12-10T09:00:00Z'),
+    labId: 'openai',
+    labName: 'OpenAI',
+  };
+  const olderBackfillXai = {
+    id: 'https://grok.com/news/old-october-post',
+    url: 'https://grok.com/news/old-october-post',
+    title: 'Old October Post',
+    summary: 'Slid into bottom of full feed.',
+    publishedAt: new Date('2026-10-01T00:00:00Z'),
+    labId: 'xai',
+    labName: 'xAI (Grok / SpaceXSI)',
+  };
+  const existingXai = {
+    id: 'https://grok.com/news/grok-build-2',
+    url: 'https://grok.com/news/grok-build-2',
+    title: 'Grok Build 2.0',
+    summary: 'Existing xAI post.',
+    publishedAt: new Date('2026-12-04T00:00:00Z'),
+    labId: 'xai',
+    labName: 'xAI (Grok / SpaceXSI)',
+  };
+
+  // Mock live Pages JSON feeds (`maxItemsPerLab = 2` to test full-feed bottom backfill protection)
+  const mockRemoteFeeds = {
+    'https://example.github.io/rss/feed.json': JSON.stringify({
+      items: [
+        { id: existingOpenai.id, url: existingOpenai.url, date_modified: existingOpenai.publishedAt.toISOString() },
+        { id: existingXai.id, url: existingXai.url, date_modified: existingXai.publishedAt.toISOString() },
+      ],
+    }),
+    'https://example.github.io/rss/feeds/openai.json': JSON.stringify({
+      items: [
+        { id: existingOpenai.id, url: existingOpenai.url, date_modified: existingOpenai.publishedAt.toISOString() },
+      ],
+    }),
+    'https://example.github.io/rss/feeds/xai.json': JSON.stringify({
+      items: [
+        { id: existingXai.id, url: existingXai.url, date_modified: existingXai.publishedAt.toISOString() },
+        {
+          id: 'https://grok.com/news/nov-post',
+          url: 'https://grok.com/news/nov-post',
+          date_modified: '2026-11-15T00:00:00.000Z',
+        },
+      ],
+    }),
+  };
+
+  const baseline = await loadPreviousBaseline({
+    siteUrl: 'https://example.github.io/rss',
+    labs,
+    fetchImpl: async (reqUrl) => {
+      const cleanUrl = String(reqUrl).split('?')[0];
+      const body = mockRemoteFeeds[cleanUrl];
+      return body ? { ok: true, text: async () => body } : { ok: false, status: 404, text: async () => '' };
+    },
+  });
+  assert.equal(baseline.hasBaseline, true);
+  assert.equal(baseline.source, 'remote');
+
+  // Case 1: 1 genuine new OpenAI article + 1 old xAI backfill item (which must NOT be flagged as new)
+  const labItemsWithNew = new Map([
+    ['openai', [newOpenai, existingOpenai]],
+    ['xai', [existingXai, olderBackfillXai]],
+  ]);
+  const diffWithNew = detectNewItems({
+    labs,
+    labItemsMap: labItemsWithNew,
+    baseline,
+    maxItemsPerLab: 2,
+  });
+  assert.equal(diffWithNew.allNewItems.length, 1);
+  assert.equal(diffWithNew.allNewItems[0].id, newOpenai.id);
+  assert.equal(diffWithNew.newItemsByLab.get('xai').length, 0);
+
+  const mdWithNew = buildStepSummaryMarkdown({
+    siteUrl: 'https://example.github.io/rss',
+    labs,
+    labItemsMap: labItemsWithNew,
+    labSourceStatsMap: new Map([
+      ['openai', { total: 4, ok: 4, fallback: 0, failed: 0, skipped: 0 }],
+      ['xai', { total: 4, ok: 4, fallback: 1, failed: 0, skipped: 0 }],
+    ]),
+    combinedItems: [newOpenai, existingOpenai, existingXai],
+    latestDate: newOpenai.publishedAt,
+    diffResult: diffWithNew,
+    sourceWarnings: ['[xai] sample warning'],
+  });
+  assert.ok(mdWithNew.includes('## 🆕 新着記事あり（+1件）'));
+  assert.ok(mdWithNew.includes('&lt;think&gt; \\[Preview\\]'));
+  assert.ok(mdWithNew.includes('| **OpenAI** | 2件 | **+1** | `2026-12-10` | ✅ 正常 (4/4) |'));
+  assert.ok(mdWithNew.includes('🔄 フォールバック復旧 (4/4)'));
+
+  // Case 2: No new articles
+  const labItemsUnchanged = new Map([
+    ['openai', [existingOpenai]],
+    ['xai', [existingXai]],
+  ]);
+  const diffUnchanged = detectNewItems({
+    labs,
+    labItemsMap: labItemsUnchanged,
+    baseline,
+    maxItemsPerLab: 2,
+  });
+  assert.equal(diffUnchanged.allNewItems.length, 0);
+
+  const mdUnchanged = buildStepSummaryMarkdown({
+    siteUrl: 'https://example.github.io/rss',
+    labs,
+    labItemsMap: labItemsUnchanged,
+    combinedItems: [existingOpenai, existingXai],
+    latestDate: existingOpenai.publishedAt,
+    diffResult: diffUnchanged,
+  });
+  assert.ok(mdUnchanged.includes('## ✅ 新着記事なし（前回から変更なし）'));
+  assert.ok(mdUnchanged.includes('| **OpenAI** | 1件 | 0 | `2026-12-08` |'));
 });

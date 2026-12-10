@@ -145,7 +145,7 @@ flowchart LR
 
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
-| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11,23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP キャッシュ復元、フィード生成、`xmllint` 検証、GitHub Pages デプロイ |
+| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11,23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP キャッシュ復元、フィード生成・新着差分 Step Summary 出力、`xmllint` 検証、GitHub Pages デプロイ |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | 外部通信に依存しない高速な内部ユニットテスト（フィルタ・エスケープ・OGP Prune・フォールバック検証） |
 | [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全18ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメントまたは障害 Issue 自動連携 |
 | [`keepalive.yml`](../.github/workflows/keepalive.yml) | 毎月1日・15日 (`23 5 1,15 * *`) | `gh workflow enable` API で定期実行ワークフローの60日無活動タイマーを履歴汚染なしで自動延長 |
@@ -215,6 +215,7 @@ frontier-ai-rss/
 │     ├─ render-feeds.mjs       # XML/JSON分離フィード・OPML生成
 │     ├─ render-html.mjs        # ダークモード対応Web一覧ページ生成
 │     ├─ rsshub.mjs             # セルフホストRSSHubクライアント
+│     ├─ summary.mjs            # 前回配信フィードとの新着差分判定 & Actions Step Summary生成
 │     └─ text.mjs               # 制御文字除去・XML/HTMLエスケープ
 ├─ tests/
 │  ├─ feeds.test.mjs            # 内部ユニットテスト

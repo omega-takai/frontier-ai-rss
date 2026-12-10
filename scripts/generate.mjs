@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,6 +7,7 @@ import { evaluateFrontierRelevance } from './lib/filter.mjs';
 import { enrichItemsWithOgp } from './lib/ogp.mjs';
 import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from './lib/render-feeds.mjs';
 import { buildIndexHtml, buildLabsHtml } from './lib/render-html.mjs';
+import { buildStepSummaryMarkdown, detectNewItems, loadPreviousBaseline } from './lib/summary.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -15,6 +16,8 @@ function parseArgs(argv) {
   const args = {
     fixturesDir: null,
     outDir: join(ROOT_DIR, 'public'),
+    prevDir: null,
+    summaryFile: process.env.GITHUB_STEP_SUMMARY || null,
     cacheFile: join(ROOT_DIR, '.cache', 'ogp-cache.json'),
     skipOgp: false,
     requireRsshub: process.env.RSSHUB_REQUIRED === '1',
@@ -26,6 +29,10 @@ function parseArgs(argv) {
       args.fixturesDir = resolve(argv[++i]);
     } else if (arg === '--out' && argv[i + 1]) {
       args.outDir = resolve(argv[++i]);
+    } else if (arg === '--prev-dir' && argv[i + 1]) {
+      args.prevDir = resolve(argv[++i]);
+    } else if (arg === '--summary-file' && argv[i + 1]) {
+      args.summaryFile = resolve(argv[++i]);
     } else if (arg === '--cache-file' && argv[i + 1]) {
       args.cacheFile = resolve(argv[++i]);
     } else if (arg === '--no-ogp') {
@@ -46,6 +53,16 @@ async function main() {
 
   const siteUrl = (process.env.SITE_URL || config.site.defaultBaseUrl).replace(/\/$/, '');
   const outDir = args.outDir;
+
+  // Capture previously published feed items (before overwriting outDir) to detect newly added articles
+  const baseline = await loadPreviousBaseline({
+    siteUrl,
+    labs: config.labs,
+    prevDir: args.prevDir,
+    outDir,
+    skipRemote: Boolean(args.fixturesDir),
+  });
+
   const feedsDir = join(outDir, 'feeds');
   const labsPageDir = join(outDir, 'labs');
   await Promise.all([
@@ -54,8 +71,10 @@ async function main() {
   ]);
 
   const labItemsMap = new Map();
+  const labSourceStatsMap = new Map();
   const allFilteredItems = [];
   const sourceErrors = [];
+  const sourceWarnings = [];
 
   console.log(`[generate] Site URL: ${siteUrl}`);
   if (args.fixturesDir) {
@@ -64,6 +83,13 @@ async function main() {
 
   for (const lab of config.labs) {
     const rawLabItems = [];
+    const labStats = {
+      total: lab.sources.length,
+      ok: 0,
+      fallback: 0,
+      failed: 0,
+      skipped: 0,
+    };
 
     for (const source of lab.sources) {
       try {
@@ -72,15 +98,18 @@ async function main() {
           requireRsshub: args.requireRsshub,
         });
         if (collected.skipped) {
+          labStats.skipped++;
           console.log(
             `  ↷ [${lab.id}] ${source.label}: skipped (local RSSHub sidecar not running; active in GitHub Actions)`
           );
           continue;
         }
+        labStats.ok++;
         if (collected.recoveredFromError) {
-          console.warn(
-            `  ⚠️ [${lab.id}] ${source.label}: recovered via ${collected.via} (primary issue: ${collected.recoveredFromError})`
-          );
+          labStats.fallback++;
+          const warnMsg = `[${lab.id}] ${source.label}: recovered via ${collected.via} (primary issue: ${collected.recoveredFromError})`;
+          console.warn(`  ⚠️ ${warnMsg}`);
+          sourceWarnings.push(warnMsg);
         }
 
         const extracted = collected.items;
@@ -94,11 +123,15 @@ async function main() {
           rawLabItems.push({ ...item, labHomepage: lab.homepage });
         }
       } catch (err) {
+        labStats.failed++;
         const msg = `[${lab.id}] ${source.label} failed: ${err.message || err}`;
         console.error(`  ✗ ${msg}`);
         sourceErrors.push(msg);
+        sourceWarnings.push(msg);
       }
     }
+
+    labSourceStatsMap.set(lab.id, labStats);
 
     const filtered = [];
     for (const item of rawLabItems) {
@@ -215,6 +248,36 @@ async function main() {
     writeFile(join(labsPageDir, 'index.html'), labsHtml, 'utf8'),
   ]);
 
+  const diffResult = detectNewItems({
+    labs: config.labs,
+    labItemsMap,
+    baseline,
+    maxItemsPerLab: config.site.maxItemsPerLab || 30,
+  });
+
+  if (!diffResult.hasBaseline) {
+    console.log('[summary] Baseline feed not found (initial generation).');
+  } else if (diffResult.allNewItems.length > 0) {
+    console.log(`[summary] New articles detected: +${diffResult.allNewItems.length} (source: ${baseline.source})`);
+  } else {
+    console.log(`[summary] No new articles since previous feed (source: ${baseline.source}).`);
+  }
+
+  if (args.summaryFile) {
+    const summaryMarkdown = buildStepSummaryMarkdown({
+      siteUrl,
+      labs: config.labs,
+      labItemsMap,
+      labSourceStatsMap,
+      combinedItems,
+      latestDate: combinedOutputs.latestDate,
+      diffResult,
+      sourceWarnings,
+    });
+    await appendFile(args.summaryFile, summaryMarkdown, 'utf8');
+    console.log(`[summary] Wrote GitHub Step Summary to ${args.summaryFile}`);
+  }
+
   console.log(
     `[generate] Done! Generated combined feed (${combinedItems.length} items across ${activeLabsCount}/${config.labs.length} labs), per-lab feeds, OPML, and index.html in ${outDir}`
   );
@@ -223,7 +286,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+main().catch(async (err) => {
   console.error('[generate] Fatal error:', err);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const errMd = `## ❌ フィード生成エラー\n\n\`\`\`text\n${err?.message || err}\n\`\`\`\n`;
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, errMd, 'utf8').catch(() => {});
+  }
   process.exitCode = 1;
 });
