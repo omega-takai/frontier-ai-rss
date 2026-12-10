@@ -27,11 +27,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     services:
       rsshub:
         image: diygod/rsshub:latest
@@ -97,6 +94,14 @@ jobs:
         with:
           path: public
 
+  # 公式推奨通り build と deploy を別ジョブに分離（同一ジョブ内の Artifact メタデータ反映ラグ競合を防止し、deploy 単体の再実行も可能にする）
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
