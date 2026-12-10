@@ -79,12 +79,11 @@ jobs:
           RSSHUB_REQUIRED: '1'
         run: pnpm run generate
 
+      - name: Ensure xmllint is installed
+        uses: ./.github/actions/ensure-xmllint
+
       - name: Validate XML (xmllint), RFC 822/3339 dates & JSON Feed
-        run: |
-          if ! command -v xmllint >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y libxml2-utils
-          fi
-          pnpm run validate
+        run: pnpm run validate
 
       - name: Save OGP cache
         uses: ./.github/actions/save-ogp-cache

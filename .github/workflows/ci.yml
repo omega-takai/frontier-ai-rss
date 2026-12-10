@@ -36,10 +36,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Ensure xmllint is installed
-        run: |
-          if ! command -v xmllint >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y libxml2-utils
-          fi
+        uses: ./.github/actions/ensure-xmllint
 
       - name: Run TypeScript type check
         run: pnpm run typecheck

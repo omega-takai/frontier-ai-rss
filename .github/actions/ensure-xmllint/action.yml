@@ -1,0 +1,28 @@
+name: Ensure xmllint is installed
+description: Install libxml2-utils (xmllint) if missing, with official Ubuntu archive fallback for AWS ubuntu-26.04 runners
+runs:
+  using: composite
+  steps:
+    - name: Install libxml2-utils if missing
+      shell: bash
+      run: |
+        if command -v xmllint >/dev/null 2>&1; then
+          exit 0
+        fi
+        if ! (sudo apt-get update && sudo apt-get install -y libxml2-utils); then
+          echo "::warning::libxml2-utils not found in default runner apt sources; falling back to official Ubuntu archive"
+          CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME:-resolute}")"
+          ARCH="$(dpkg --print-architecture)"
+          if [ "$ARCH" = "arm64" ]; then
+            MIRROR="http://ports.ubuntu.com/ubuntu-ports"
+          else
+            MIRROR="http://archive.ubuntu.com/ubuntu"
+          fi
+          printf '%s\n' \
+            "deb ${MIRROR} ${CODENAME} main universe" \
+            "deb ${MIRROR} ${CODENAME}-updates main universe" | \
+            sudo tee /etc/apt/sources.list.d/ubuntu-archive-fallback.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y libxml2-utils
+        fi
+        xmllint --version

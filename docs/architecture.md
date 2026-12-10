@@ -190,6 +190,7 @@ sequenceDiagram
 frontier-ai-rss/
 ├─ .github/
 │  ├─ actions/
+│  │  ├─ ensure-xmllint/        # xmllint導入 (AWSランナー用Ubuntuミラー補完付き)
 │  │  ├─ restore-ogp-cache/     # OGPローリングキャッシュ復元
 │  │  ├─ save-ogp-cache/        # OGPローリングキャッシュ保存
 │  │  └─ wait-for-rsshub/       # RSSHubサイドカー起動待機
