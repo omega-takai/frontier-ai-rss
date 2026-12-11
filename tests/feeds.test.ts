@@ -12,7 +12,7 @@ import { collectSourceItems } from '../scripts/lib/collect.ts';
 import { evaluateFrontierRelevance } from '../scripts/lib/filter.ts';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.ts';
 import { normalizeUrl, parseAnthropicHtml, parseGoogleWorkspaceBlogHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.ts';
-import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
+import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.ts';
 import {
@@ -21,6 +21,7 @@ import {
   loadPreviousBaseline,
 } from '../scripts/lib/summary.ts';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.ts';
+import { translateItemsToJapanese } from '../scripts/lib/translate.ts';
 import { parseSourcesConfig, type FeedItem, type LabSourceStats } from '../scripts/lib/types.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -421,7 +422,10 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.ok(labsHtml.includes('class="lab-grid '));
   assert.ok(labsHtml.includes('grid-template-rows: subgrid'));
   assert.ok(labsHtml.includes('aria-current="page">ラボ別フィード一覧</a>'));
+  assert.ok(labsHtml.includes('../feeds/openai.ja.xml'));
   assert.ok(labsHtml.includes('../feeds/openai.xml'));
+  assert.ok(labsHtml.includes('data-lang-switch="ja"'));
+  assert.ok(labsHtml.includes('data-lang-switch="en"'));
   assert.equal(labsHtml.includes('id="date-jump-popover"'), false);
 });
 
@@ -775,4 +779,133 @@ test('Google Workspace parser extracts AF_initDataCallback posts, strips UTM par
   assert.ok(marketScapePost);
   const marketScapeEval = evaluateFrontierRelevance(marketScapePost, config.filter);
   assert.equal(marketScapeEval.keep, false);
+});
+
+test('Gemini translator caches translations by content hash, fails open without key, and renders bilingual RSS/OPML/HTML', async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'frontier-translate-test-'));
+  const cacheFile = join(tempDir, 'translation-cache.json');
+
+  try {
+    const baseItem: FeedItem = {
+      id: 'https://deepmind.google/blog/introducing-gemini-4-neon/',
+      url: 'https://deepmind.google/blog/introducing-gemini-4-neon/',
+      title: 'Introducing Gemini 4 Neon',
+      summary: 'A fast frontier model for coding and reasoning tasks.',
+      publishedAt: new Date('2026-12-09T12:00:00Z'),
+      categories: ['Models'],
+      matchedTags: ['Gemini'],
+      labId: 'google',
+      labName: 'Google DeepMind & Gemini',
+      labHomepage: 'https://deepmind.google/blog/',
+    };
+
+    // 1. Fails open cleanly when API key is missing and no mock is provided
+    const disabledStats = await translateItemsToJapanese([baseItem], {
+      cacheFile,
+      apiKey: '',
+    });
+    assert.equal(disabledStats.enabled, false);
+    assert.equal(disabledStats.errorCount, 0);
+    assert.equal(baseItem.titleJa, undefined);
+
+    // 2. First run with mock calls translator once and persists cache
+    let calls = 0;
+    const stats1 = await translateItemsToJapanese([baseItem], {
+      cacheFile,
+      apiKey: 'dummy-test-key',
+      translateBatchImpl: async (batch) => {
+        calls += 1;
+        return batch.map((b) => ({
+          index: b.index,
+          titleJa: 'Gemini 4 Neon を発表。',
+          summaryJa: 'コーディングと推論タスク向けの高速フロンティアモデルです。',
+        }));
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(stats1.enabled, true);
+    assert.equal(stats1.translatedCount, 1);
+    assert.equal(stats1.cacheHits, 0);
+    assert.equal(baseItem.titleJa, 'Gemini 4 Neon を発表'); // trailing `。` trimmed for non-punctuated English title
+    assert.equal(baseItem.summaryJa, 'コーディングと推論タスク向けの高速フロンティアモデルです。');
+
+    // 3. Second run with unchanged text hits cache (0 API calls)
+    const freshClone: FeedItem = { ...baseItem, titleJa: undefined, summaryJa: undefined };
+    const stats2 = await translateItemsToJapanese([freshClone], {
+      cacheFile,
+      apiKey: 'dummy-test-key',
+      translateBatchImpl: async () => {
+        throw new Error('Should not call API on cache hit');
+      },
+    });
+    assert.equal(stats2.cacheHits, 1);
+    assert.equal(stats2.apiCalls, 0);
+    assert.equal(freshClone.titleJa, 'Gemini 4 Neon を発表');
+
+    // 4. Changed source summary invalidates hash and re-translates
+    const changedItem: FeedItem = {
+      ...baseItem,
+      summary: 'Updated OGP description with agentic coding benchmarks.',
+      titleJa: undefined,
+      summaryJa: undefined,
+    };
+    const stats3 = await translateItemsToJapanese([changedItem], {
+      cacheFile,
+      apiKey: 'dummy-test-key',
+      translateBatchImpl: async (batch) =>
+        batch.map((b) => ({
+          index: b.index,
+          titleJa: 'Gemini 4 Neon を発表',
+          summaryJa: 'エージェンティックコーディング指標を含む最新モデル概要です。',
+        })),
+    });
+    assert.equal(stats3.translatedCount, 1);
+    assert.equal(stats3.apiCalls, 1);
+    assert.equal(changedItem.summaryJa, 'エージェンティックコーディング指標を含む最新モデル概要です。');
+
+    // 5. Bilingual RSS/JSON/OPML outputs
+    const jaOutputs = buildFeedOutputs({
+      title: 'Frontier AI Models Feed (日本語)',
+      description: 'Desc',
+      siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+      rssPath: 'feed.ja.xml',
+      atomPath: 'atom.ja.xml',
+      jsonPath: 'feed.ja.json',
+      feedLanguage: 'ja',
+      items: [changedItem],
+      prefixLabName: true,
+    });
+    const parsedJa = JSON.parse(jaOutputs.json1) as { items: Array<{ title: string; summary: string; content_html: string }> };
+    assert.equal(parsedJa.items[0].title, '[Google DeepMind] Gemini 4 Neon を発表');
+    assert.equal(parsedJa.items[0].summary, 'エージェンティックコーディング指標を含む最新モデル概要です。');
+    assert.ok(parsedJa.items[0].content_html.includes('Original: Introducing Gemini 4 Neon'));
+
+    const jaOpml = buildOpml({
+      siteTitle: 'Frontier AI Models Feed',
+      siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+      labs: [{ id: 'google', name: 'Google DeepMind & Gemini', homepage: 'https://deepmind.google/blog/' }],
+      updatedDate: changedItem.publishedAt,
+      feedLanguage: 'ja',
+    });
+    assert.ok(jaOpml.includes('https://omega-takai.github.io/frontier-ai-rss/feed.ja.xml'));
+    assert.ok(jaOpml.includes('https://omega-takai.github.io/frontier-ai-rss/feeds/google.ja.xml'));
+
+    // 6. GUI renders zero-FOUC switcher + dual-language content + synchronized feed links
+    const html = await buildIndexHtml({
+      siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+      siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+      labs: [{ id: 'google', name: 'Google DeepMind & Gemini', tagline: 't', homepage: 'https://deepmind.google/blog/', badgeColor: '#4285f4' }],
+      combinedItems: [changedItem],
+      latestDate: changedItem.publishedAt,
+    });
+    assert.ok(html.includes('<html lang="ja" data-feed-lang="ja">'));
+    assert.ok(html.includes('data-lang-switch="ja"'));
+    assert.ok(html.includes('data-lang-switch="en"'));
+    assert.ok(html.includes('data-href-ja="feed.ja.xml"'));
+    assert.ok(html.includes('data-href-en="feed.xml"'));
+    assert.ok(html.includes('Gemini 4 Neon を発表'));
+    assert.ok(html.includes('Introducing Gemini 4 Neon'));
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 });

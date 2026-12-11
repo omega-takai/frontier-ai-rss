@@ -139,3 +139,14 @@ flowchart TB
 | **OGP = Actions Cache / 新着差分 = 公開中 JSON Feed 直接比較** | **採用** | 外部 DB なしで2種類の状態を最適に扱える。消えても再取得可能な OGP 画像は Actions ローリングキャッシュ（30日自動 Prune）に置き、Actions Summary に出す「新着記事の有無」はデプロイ直前の公開中 `feed.json` / `feeds/*.json` と直接比較することで、キャッシュ揮発（7日制限）の影響を受けず「購読者に届いていた前回配信」との正確な差分を出せる |
 | SQLite / JSON 状態ファイルのリポジトリ自動コミット | 不採用 | 実行ごとにコミットが発生して履歴が汚れ、ブランチ保護ルールや署名コミット運用とも相性が悪い |
 | 外部マネージド DB / KV（Upstash, Firestore, S3 等） | 不採用 | アカウント管理・認証情報（Secrets）管理が増え、フォークしてすぐ動かせるポータビリティが損なわれる |
+
+---
+
+### 3.9 翻訳エンジン・多言語配信：`@google/genai` (`gemini-3.5-flash-lite`) 差分翻訳 + 2言語静的出力
+
+| 選択肢 | 判定 | 評価・トレードオフ |
+| --- | --- | --- |
+| **Gemini API 無料枠 (`gemini-3.5-flash-lite`) + ハッシュキャッシュ** | **採用** | AI モデル固有名詞や技術タグ（`<think>`, `MCP` 等）を保持した高精度な日本語化が可能。Google AI Studio の無料枠（クレカ不要）＋ `.cache/translation-cache.json` の差分翻訳により、新着数件のみを1リクエストで処理。`GEMINI_API_KEY` 未設定・障害時は英語へ自動フォールバック |
+| GitHub Models (`models.github.ai`) | 不採用（終了） | `GITHUB_TOKEN` のみで利用可能だったが、2026年7月30日に公式提供が終了済み |
+| DeepL Free / Google Cloud Translation API | 不採用 | 現行 DeepL Developer 枠は月次リセットなしの通算100万文字上限、GCP Translation は無料枠でもクレカ登録が必須、かつ最新 AI 固有名詞・技術用語の保持指示が LLM ほど柔軟でない |
+| ローカル NMT（FuguMT / LibreTranslate コンテナ） | 不採用 | 外部キー不要だが最新 AI 用語で不自然な直訳が混ざりやすく、モデルダウンロードまたはコンテナ起動コストが増える |

@@ -27,11 +27,15 @@ async function main(): Promise<void> {
     join(pubDir, 'feed.xml'),
     join(pubDir, 'atom.xml'),
     join(pubDir, 'feeds.opml'),
+    join(pubDir, 'feed.ja.xml'),
+    join(pubDir, 'atom.ja.xml'),
+    join(pubDir, 'feeds.ja.opml'),
     ...subFiles.filter((f) => f.endsWith('.xml')).map((f) => join(feedsDir, f)),
   ];
 
   const jsonFiles = [
     join(pubDir, 'feed.json'),
+    join(pubDir, 'feed.ja.json'),
     ...subFiles.filter((f) => f.endsWith('.json')).map((f) => join(feedsDir, f)),
   ];
 
@@ -48,9 +52,10 @@ async function main(): Promise<void> {
   execFileSync('xmllint', ['--noout', ...xmlFiles], { stdio: 'inherit' });
   console.log(`✓ xmllint & control-character checks passed for ${xmlFiles.length} XML/OPML files`);
 
-  // 3. Semantic RSS 2.0 check on public/feed.xml and per-lab RSS files
+  // 3. Semantic RSS 2.0 check on public/feed.xml, public/feed.ja.xml, and per-lab RSS files
   const rssFiles = [
     join(pubDir, 'feed.xml'),
+    join(pubDir, 'feed.ja.xml'),
     ...subFiles
       .filter((f) => f.endsWith('.xml') && !f.endsWith('.atom.xml'))
       .map((f) => join(feedsDir, f)),
@@ -94,12 +99,14 @@ async function main(): Promise<void> {
   }
   console.log(`✓ RSS 2.0 schema & RFC 822 date checks passed (${rssFiles.length} files)`);
 
-  // 4. Semantic Atom 1.0 check
-  const atomXml = await readFile(join(pubDir, 'atom.xml'), 'utf8');
-  const $atom = cheerio.load(atomXml, { xmlMode: true });
-  const feedUpdated = $atom('feed > updated').first().text().trim();
-  if (!RFC3339_RE.test(feedUpdated)) {
-    throw new Error(`Invalid RFC 3339 <updated> "${feedUpdated}" in atom.xml`);
+  // 4. Semantic Atom 1.0 check (English + Japanese)
+  for (const atomName of ['atom.xml', 'atom.ja.xml']) {
+    const atomXml = await readFile(join(pubDir, atomName), 'utf8');
+    const $atom = cheerio.load(atomXml, { xmlMode: true });
+    const feedUpdated = $atom('feed > updated').first().text().trim();
+    if (!RFC3339_RE.test(feedUpdated)) {
+      throw new Error(`Invalid RFC 3339 <updated> "${feedUpdated}" in ${atomName}`);
+    }
   }
   console.log('✓ Atom 1.0 RFC 3339 check passed');
 

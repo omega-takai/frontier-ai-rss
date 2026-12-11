@@ -18,6 +18,7 @@
     "test:external": "node tests/external/check-sources.ts"
   },
   "dependencies": {
+    "@google/genai": "^3.9.0",
     "cheerio": "^1.0.0",
     "feed": "^4.2.2",
     "tailwindcss": "^4.3.5"

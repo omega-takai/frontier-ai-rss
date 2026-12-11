@@ -28,19 +28,20 @@ flowchart TD
         RSSHUB["サイドカー diygod/rsshub (:1200)"]
         COLLECT["収集・二重系フォールバック (collect.ts)"]
         FILTER["ルールベース抽出・重複排除 (filter.ts)"]
-        CACHE[("OGPキャッシュ (.cache/ogp-cache.json)")]
+        CACHE[("キャッシュ (.cache/ogp & translation)")]
         OGP["OGP画像・要約補完 (ogp.ts)"]
-        RENDER["2系統エスケープ分離レンダラ (render-feeds.ts)"]
+        TRANS["日本語差分翻訳 (translate.ts / Gemini 3.5 Flash-Lite)"]
+        RENDER["日英2言語 & XML/JSON分離レンダラ (render-feeds.ts)"]
         VALID["品質ゲート (0件ガード / 制御文字 / xmllint)"]
     end
 
     subgraph Hosting["GitHub Pages (静的CDN配信)"]
-        PAGES["feed.xml / atom.xml / feed.json / feeds.opml / index.html"]
+        PAGES["feed(.ja).xml / atom(.ja).xml / feed(.ja).json / feeds(.ja).opml / index.html"]
     end
 
     subgraph Clients["購読クライアント"]
         READER["RSSリーダー / Slack (ETag / 304 Conditional GET)"]
-        BROWSER["Webブラウザ (一覧・ラボ別フィルタ)"]
+        BROWSER["Webブラウザ (日英切替 / ラボ別フィルタ)"]
     end
 
     Triggers --> COLLECT
@@ -51,8 +52,10 @@ flowchart TD
     RSSHUB -->|"専用ルート & 障害時フォールバック"| COLLECT
     COLLECT --> FILTER
     FILTER --> OGP
-    CACHE <-->|"復元 / 30日超Prune / 保存"| OGP
-    OGP --> RENDER
+    CACHE <-->|"復元 / Prune / 保存"| OGP
+    OGP --> TRANS
+    CACHE <-->|"差分キャッシュ照合"| TRANS
+    TRANS --> RENDER
     RENDER --> VALID
     VALID -->|"検証通過時のみArtifact公開"| PAGES
     PAGES --> READER
@@ -116,11 +119,12 @@ flowchart LR
     RAW["生アイテム群"] --> SCORE["1. フロンティア関連度スコアリング"]
     SCORE --> DEDUPE["2. URL正規化 & 重複排除ソート"]
     DEDUPE --> OGP_STEP["3. OGP並列補完 + キャッシュ"]
-    OGP_STEP --> SPLIT{"4. 出力形式別シリアライズ"}
+    OGP_STEP --> TRANS_STEP["4. Gemini 3.5 Flash-Lite 差分日本語翻訳"]
+    TRANS_STEP --> SPLIT{"5. 日英・出力形式別シリアライズ"}
 
-    SPLIT -->|"xmlFeed (HTMLエスケープ済)"| XML_OUT["RSS 2.0 / Atom 1.0"]
-    SPLIT -->|"jsonFeed (プレーン文字列)"| JSON_OUT["JSON Feed 1.1"]
-    SPLIT -->|"Web / 購読バンドル"| WEB_OUT["index.html / feeds.opml"]
+    SPLIT -->|"xmlFeed (HTMLエスケープ済)"| XML_OUT["RSS 2.0 / Atom 1.0 (en + .ja)"]
+    SPLIT -->|"jsonFeed (プレーン文字列)"| JSON_OUT["JSON Feed 1.1 (en + .ja)"]
+    SPLIT -->|"Web / 購読バンドル"| WEB_OUT["index.html (日英切替UI) / feeds(.ja).opml"]
 ```
 
 ### 3.1 APIキー不要のルールベース抽出 (`filter.ts`)
@@ -132,7 +136,12 @@ flowchart LR
 - `#` フラグメントを除いたページ URL 単位でキャッシュするため、同一ページ内の複数リリースノート見出しに対してリクエストは1回しか発生しません。
 - GitHub Actions のキャッシュは同一キーを上書きできないため、`key: ${{ runner.os }}-ogp-${{ github.run_id }}` と `restore-keys: ${{ runner.os }}-ogp-` によるローリングキャッシュを採用し、起動時に **30日を超えた古いエントリを自動削除（Prune）** して肥大化を防ぎます。
 
-### 3.3 XML / JSON エスケープ分離と決定的出力 (`text.ts`, `render-feeds.ts`)
+### 3.3 差分日本語翻訳 + Web GUI 言語切替 (`translate.ts`, `render-html.ts`)
+- **無料枠 Gemini API 差分翻訳**：`@google/genai` SDK の Interactions API（`gemini-3.5-flash-lite`・`store: false`・Structured JSON Output）を用い、新着または OGP 補完で原文が更新された記事だけを20件単位でバッチ翻訳します。
+- **ローリングキャッシュ＋公開フィードシード**：`.cache/translation-cache.json`（`sourceHash` 付き・60日自動 Prune）に加え、キャッシュ揮発時も公開中の `feeds/*.json` と `feeds/*.ja.json` から翻訳済みデータを自動復元するため重複 API 呼び出しが発生しません。`GEMINI_API_KEY` 未設定時や `429` 発生時は英語原文へ自動フォールバックし、ビルドを止めません。
+- **日英両系統配信と GUI 切替**：英語版（`feed.xml` / `feeds/<lab>.xml`）を後方互換で維持しつつ日本語版（`feed.ja.xml` / `feeds/<lab>.ja.xml`）を同時出力し、Web UI ヘッダの `[日本語 | English]` ボタンで画面表示言語と購読・コピー用 RSS URL をゼロ FOUC で連動切り替えします。
+
+### 3.4 XML / JSON エスケープ分離と決定的出力 (`text.ts`, `render-feeds.ts`)
 - **エスケープ分離**：Atom の `<title type="html">` や RSS の `<description>` はリーダー側で HTML として解釈されるため、`<think>` のようなタグ記法をエスケープしないとタグごと消えてしまいます。一方 JSON Feed の `title` / `summary` はプレーンテキスト仕様のため、XML 用と JSON 用で `Feed` インスタンスを分離生成しています。
 - **制御文字除去**：XML 1.0 で不正となる制御文字（`U+0000`〜`U+001F` の制御コード、`U+007F`〜`U+009F`）および孤立サロゲートをサニタイズし、`validate.ts` と `xmllint --noout` で二重検査します。
 - **決定的ビルド（Deterministic Output）**：フィードの `lastBuildDate` / `updated` を実行時刻ではなく「最新記事の公開日時」に固定しています。記事に変化がなければバイト列が完全一致し、CDN の `ETag` / `304 Not Modified` が有効に機能します。
@@ -222,6 +231,7 @@ frontier-ai-rss/
 │     ├─ rsshub.ts              # セルフホストRSSHubクライアント
 │     ├─ summary.ts             # 前回配信フィードとの新着差分判定 & Actions Step Summary生成
 │     ├─ text.ts                # 制御文字除去・XML/HTMLエスケープ
+│     ├─ translate.ts           # Gemini 3.5 Flash-Lite 差分日本語翻訳 & キャッシュ
 │     └─ types.ts               # 判別共用体による共通型定義 & sources.json バリデータ
 ├─ tests/
 │  ├─ feeds.test.ts             # 内部ユニットテスト

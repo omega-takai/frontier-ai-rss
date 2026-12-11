@@ -9,6 +9,7 @@ import type {
   FeedItem,
   LabBaselineStats,
   LabSourceStats,
+  TranslationStats,
 } from './types.ts';
 
 export interface ParsedBaselineFeed {
@@ -279,6 +280,7 @@ export interface BuildStepSummaryParams {
   latestDate?: Date;
   diffResult?: DiffResult | null;
   sourceWarnings?: string[];
+  translationStats?: TranslationStats | null;
 }
 
 /**
@@ -293,6 +295,7 @@ export function buildStepSummaryMarkdown({
   latestDate,
   diffResult,
   sourceWarnings = [],
+  translationStats = null,
 }: BuildStepSummaryParams): string {
   const base = (siteUrl || '').replace(/\/$/, '');
   const lines: string[] = [];
@@ -306,7 +309,9 @@ export function buildStepSummaryMarkdown({
     lines.push('');
     for (const item of diffResult.allNewItems) {
       const labBadge = escapeMdText(shortLabLabel(item.labId, item.labName));
-      const title = escapeMdLinkText(sanitizePlainText(item.title));
+      const titleText =
+        item.titleJa && item.titleJa !== item.title ? `${item.titleJa} (${item.title})` : item.title;
+      const title = escapeMdLinkText(sanitizePlainText(titleText));
       const url = escapeMdUrl(item.url);
       const ymd = formatYmd(item.publishedAt);
       lines.push(`- **[${labBadge}]** [${title}](${url}) (\`${ymd}\`)`);
@@ -340,6 +345,20 @@ export function buildStepSummaryMarkdown({
     `> **統合フィード**: ${combinedItems.length}件（最新記事: ${latestOverall}）` +
       (base ? ` ｜ **公開ページ**: ${base}/` : '')
   );
+
+  if (translationStats) {
+    const modelLabel = escapeMdText(translationStats.model);
+    if (!translationStats.enabled) {
+      lines.push(
+        `> **日本語翻訳**: キャッシュ利用 ${translationStats.cacheHits}件（\`GEMINI_API_KEY\` 未設定のため未翻訳分は英語フォールバック）`
+      );
+    } else {
+      lines.push(
+        `> **日本語翻訳 (\`${modelLabel}\`)**: 新規翻訳 ${translationStats.translatedCount}件 / キャッシュ ${translationStats.cacheHits}件` +
+          (translationStats.errorCount > 0 ? ` / エラー（英語フォールバック） ${translationStats.errorCount}件` : '')
+      );
+    }
+  }
 
   if (sourceWarnings.length > 0) {
     lines.push('');

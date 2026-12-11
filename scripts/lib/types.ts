@@ -100,6 +100,8 @@ export interface FeedItem {
   url: string;
   title: string;
   summary: string;
+  titleJa?: string;
+  summaryJa?: string;
   needsSummaryEnrichment?: boolean;
   publishedAt: Date;
   categories?: string[];
@@ -153,6 +155,25 @@ export interface OgpEnrichStats {
   prunedEntries: number;
   enrichedImages: number;
   enrichedSummaries: number;
+}
+
+export interface TranslationCacheEntry {
+  sourceHash: string;
+  titleJa: string;
+  summaryJa: string;
+  translatedAt: number;
+}
+
+export type TranslationCacheMap = Record<string, TranslationCacheEntry>;
+
+export interface TranslationStats {
+  enabled: boolean;
+  model: string;
+  cacheHits: number;
+  translatedCount: number;
+  apiCalls: number;
+  errorCount: number;
+  prunedEntries: number;
 }
 
 export interface LabSourceStats {

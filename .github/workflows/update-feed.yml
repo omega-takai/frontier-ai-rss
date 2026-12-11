@@ -77,6 +77,7 @@ jobs:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           RSSHUB_BASE_URL: http://127.0.0.1:1200
           RSSHUB_REQUIRED: '1'
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: pnpm run generate
 
       - name: Ensure xmllint is installed

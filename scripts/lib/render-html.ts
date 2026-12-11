@@ -116,6 +116,15 @@ const TAILWIND_INPUT_CSS = `
   .date-section:not(:has(.entry-row:not([hidden]))) {
     display: none;
   }
+
+  /* Zero-FOUC language visibility controlled by <html data-feed-lang="ja|en"> */
+  :root[data-feed-lang="ja"] [data-lang-text="en"] {
+    display: none;
+  }
+
+  :root:not([data-feed-lang="ja"]) [data-lang-text="ja"] {
+    display: none;
+  }
 }
 
 /* Anchored date-jump popover (CSS Anchor Positioning with progressive fixed fallback) */
@@ -211,19 +220,24 @@ async function renderShell({
   const base = siteUrl.replace(/\/$/, '');
 
   const autodiscoveryLinks = [
-    `<link rel="alternate" type="application/rss+xml" title="${esc(siteConfig.title)} (RSS 2.0)" href="${esc(`${base}/feed.xml`)}">`,
-    `<link rel="alternate" type="application/atom+xml" title="${esc(siteConfig.title)} (Atom 1.0)" href="${esc(`${base}/atom.xml`)}">`,
-    `<link rel="alternate" type="application/feed+json" title="${esc(siteConfig.title)} (JSON Feed)" href="${esc(`${base}/feed.json`)}">`,
-    ...labs.map(
-      (lab) =>
-        `<link rel="alternate" type="application/rss+xml" title="${esc(lab.name)} Frontier Models (RSS 2.0)" href="${esc(`${base}/feeds/${lab.id}.xml`)}">`
-    ),
+    `<link rel="alternate" type="application/rss+xml" hreflang="ja" title="${esc(siteConfig.title)} — 日本語 (RSS 2.0)" href="${esc(`${base}/feed.ja.xml`)}">`,
+    `<link rel="alternate" type="application/atom+xml" hreflang="ja" title="${esc(siteConfig.title)} — 日本語 (Atom 1.0)" href="${esc(`${base}/atom.ja.xml`)}">`,
+    `<link rel="alternate" type="application/feed+json" hreflang="ja" title="${esc(siteConfig.title)} — 日本語 (JSON Feed)" href="${esc(`${base}/feed.ja.json`)}">`,
+    `<link rel="alternate" type="application/rss+xml" hreflang="en" title="${esc(siteConfig.title)} — English (RSS 2.0)" href="${esc(`${base}/feed.xml`)}">`,
+    `<link rel="alternate" type="application/atom+xml" hreflang="en" title="${esc(siteConfig.title)} — English (Atom 1.0)" href="${esc(`${base}/atom.xml`)}">`,
+    `<link rel="alternate" type="application/feed+json" hreflang="en" title="${esc(siteConfig.title)} — English (JSON Feed)" href="${esc(`${base}/feed.json`)}">`,
+    ...labs.flatMap((lab) => [
+      `<link rel="alternate" type="application/rss+xml" hreflang="ja" title="${esc(lab.name)} Frontier Models — 日本語 (RSS 2.0)" href="${esc(`${base}/feeds/${lab.id}.ja.xml`)}">`,
+      `<link rel="alternate" type="application/rss+xml" hreflang="en" title="${esc(lab.name)} Frontier Models — English (RSS 2.0)" href="${esc(`${base}/feeds/${lab.id}.xml`)}">`,
+    ]),
   ].join('\n  ');
 
   const allHref = activePage === 'all' ? './' : `${rootPrefix}`;
   const labsHref = activePage === 'labs' ? './' : `${rootPrefix}labs/`;
   const navLinkClass =
     'inline-flex min-h-9 items-center rounded-lg border-b-2 border-transparent px-3.5 py-1.5 text-sm font-semibold text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-b-brand aria-[current=page]:bg-surface aria-[current=page]:font-extrabold aria-[current=page]:text-ink aria-[current=page]:shadow-2xs';
+  const langBtnClass =
+    'inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-transparent px-3 py-1 text-xs font-semibold text-ink-muted transition-colors hover:text-ink aria-pressed:border-brand aria-pressed:bg-brand-surface aria-pressed:font-extrabold aria-pressed:text-brand aria-pressed:shadow-2xs';
 
   const bodyMarkup = `<body class="min-h-dvh bg-canvas font-sans leading-relaxed text-ink antialiased">
   <div class="mx-auto w-full max-w-5xl px-5 pb-20">
@@ -235,12 +249,18 @@ async function renderShell({
             Frontier AI RSS Hub
           </span>
         </a>
-        <nav aria-label="ページ切替">
-          <ul class="flex flex-wrap gap-1 rounded-xl border border-line bg-surface-muted p-1">
-            <li><a class="${navLinkClass}" href="${esc(allHref)}"${activePage === 'all' ? ' aria-current="page"' : ''}>すべてのフィード</a></li>
-            <li><a class="${navLinkClass}" href="${esc(labsHref)}"${activePage === 'labs' ? ' aria-current="page"' : ''}>ラボ別フィード一覧</a></li>
-          </ul>
-        </nav>
+        <div class="flex flex-wrap items-center gap-2">
+          <nav aria-label="ページ切替">
+            <ul class="flex flex-wrap gap-1 rounded-xl border border-line bg-surface-muted p-1">
+              <li><a class="${navLinkClass}" href="${esc(allHref)}"${activePage === 'all' ? ' aria-current="page"' : ''}>すべてのフィード</a></li>
+              <li><a class="${navLinkClass}" href="${esc(labsHref)}"${activePage === 'labs' ? ' aria-current="page"' : ''}>ラボ別フィード一覧</a></li>
+            </ul>
+          </nav>
+          <div class="flex items-center gap-1 rounded-xl border border-line bg-surface-muted p-1" role="group" aria-label="フィード言語切替">
+            <button type="button" class="${langBtnClass}" data-lang-switch="ja" aria-pressed="true">日本語</button>
+            <button type="button" class="${langBtnClass}" data-lang-switch="en" aria-pressed="false">English</button>
+          </div>
+        </div>
       </div>
       ${heroExtraHtml}
     </header>
@@ -257,6 +277,56 @@ async function renderShell({
 
   <script>
     (function () {
+      var LANG_STORAGE_KEY = 'frontier-ai-feed-lang';
+      var langButtons = document.querySelectorAll('[data-lang-switch]');
+      var langInputs = document.querySelectorAll('[data-value-ja][data-value-en]');
+      var langCopyButtons = document.querySelectorAll('[data-copy-ja][data-copy-en]');
+      var langLinks = document.querySelectorAll('[data-href-ja][data-href-en]');
+
+      function applyFeedLanguage(rawLang, persist) {
+        var lang = rawLang === 'en' ? 'en' : 'ja';
+        document.documentElement.setAttribute('data-feed-lang', lang);
+        langButtons.forEach(function (btn) {
+          btn.setAttribute('aria-pressed', btn.getAttribute('data-lang-switch') === lang ? 'true' : 'false');
+        });
+        langInputs.forEach(function (el) {
+          var nextVal = el.getAttribute(lang === 'ja' ? 'data-value-ja' : 'data-value-en');
+          if (nextVal) el.value = nextVal;
+        });
+        langCopyButtons.forEach(function (el) {
+          var nextCopy = el.getAttribute(lang === 'ja' ? 'data-copy-ja' : 'data-copy-en');
+          if (nextCopy) el.setAttribute('data-copy', nextCopy);
+        });
+        langLinks.forEach(function (el) {
+          var nextHref = el.getAttribute(lang === 'ja' ? 'data-href-ja' : 'data-href-en');
+          if (nextHref) el.setAttribute('href', nextHref);
+          var nextDownload = el.getAttribute(lang === 'ja' ? 'data-download-ja' : 'data-download-en');
+          if (nextDownload) el.setAttribute('download', nextDownload);
+        });
+        if (persist) {
+          try {
+            localStorage.setItem(LANG_STORAGE_KEY, lang);
+          } catch (e) {
+            // ignore storage blocks
+          }
+        }
+      }
+
+      var initialLang = document.documentElement.getAttribute('data-feed-lang') === 'en' ? 'en' : 'ja';
+      applyFeedLanguage(initialLang, false);
+
+      langButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          applyFeedLanguage(btn.getAttribute('data-lang-switch'), true);
+        });
+      });
+
+      window.addEventListener('storage', function (e) {
+        if (e.key === LANG_STORAGE_KEY && (e.newValue === 'ja' || e.newValue === 'en')) {
+          applyFeedLanguage(e.newValue, false);
+        }
+      });
+
       document.querySelectorAll('[data-copy]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var url = btn.getAttribute('data-copy');
@@ -554,11 +624,12 @@ async function renderShell({
   const compiledCss = compiler.build(candidates);
 
   return `<!doctype html>
-<html lang="ja">
+<html lang="ja" data-feed-lang="ja">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <script>try{var l=localStorage.getItem('frontier-ai-feed-lang');if(l==='en'||l==='ja')document.documentElement.setAttribute('data-feed-lang',l);}catch(e){}</script>
   <title>${esc(pageTitle)}</title>
   <meta name="description" content="${esc(siteConfig.description)}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e85d1f'/%3E%3Ccircle cx='10' cy='22' r='3' fill='white'/%3E%3Cpath d='M7 13a12 12 0 0 1 12 12M7 7a18 18 0 0 1 18 18' stroke='white' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
@@ -636,6 +707,12 @@ export async function buildIndexHtml({
                 `<span class="rounded-md bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">${esc(t)}</span>`
             )
             .join('');
+          const titleJa = item.titleJa || item.title;
+          const summaryJa = item.summaryJa || item.summary;
+          const hasDistinctJaTitle = Boolean(item.titleJa && item.titleJa !== item.title);
+          const originalSublineHtml = hasDistinctJaTitle
+            ? `<span data-lang-text="ja" lang="en" class="mb-1 block truncate text-xs font-medium text-ink-muted">${esc(item.title)}</span>`
+            : '';
           const thumbHtml = item.image
             ? `<a class="aspect-video w-full shrink-0 overflow-clip rounded-lg border border-line bg-surface-muted sm:w-36" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover" src="${esc(item.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
             : '';
@@ -646,8 +723,9 @@ export async function buildIndexHtml({
                   <span class="inline-flex items-center rounded-full bg-(--badge-color) px-2.5 py-0.5 text-xs font-bold text-white" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
                   <div class="flex flex-wrap gap-1.5">${tagsHtml}</div>
                 </div>
-                <a class="mb-1 inline-block text-base font-bold text-ink underline-offset-3 hover:text-brand hover:underline" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
-                <p class="line-clamp-2 overflow-clip text-sm text-ink-muted">${esc(item.summary)}</p>
+                <a class="mb-1 inline-block text-base font-bold text-ink underline-offset-3 hover:text-brand hover:underline" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
+                ${originalSublineHtml}
+                <p class="line-clamp-2 overflow-clip text-sm text-ink-muted"><span data-lang-text="ja">${esc(summaryJa)}</span><span data-lang-text="en" lang="en">${esc(item.summary)}</span></p>
               </div>
               ${thumbHtml}
             </li>`;
@@ -742,14 +820,16 @@ export async function buildIndexHtml({
           type="text"
           readonly
           aria-label="統合RSSフィードURL"
-          value="${esc(`${base}/feed.xml`)}"
+          value="${esc(`${base}/feed.ja.xml`)}"
+          data-value-ja="${esc(`${base}/feed.ja.xml`)}"
+          data-value-en="${esc(`${base}/feed.xml`)}"
         >
         <div class="flex flex-wrap gap-2">
-          <button class="${BTN_PRIMARY}" type="button" data-copy="${esc(`${base}/feed.xml`)}">統合RSS URLをコピー</button>
-          <a class="${BTN_OUTLINE}" href="feed.xml">RSS 2.0</a>
-          <a class="${BTN_BASE}" href="atom.xml">Atom 1.0</a>
-          <a class="${BTN_BASE}" href="feed.json">JSON Feed</a>
-          <a class="${BTN_BASE}" href="feeds.opml" download="frontier-ai-feeds.opml">OPML一括購読</a>
+          <button class="${BTN_PRIMARY}" type="button" data-copy="${esc(`${base}/feed.ja.xml`)}" data-copy-ja="${esc(`${base}/feed.ja.xml`)}" data-copy-en="${esc(`${base}/feed.xml`)}">統合RSS URLをコピー</button>
+          <a class="${BTN_OUTLINE}" href="feed.ja.xml" data-href-ja="feed.ja.xml" data-href-en="feed.xml">RSS 2.0</a>
+          <a class="${BTN_BASE}" href="atom.ja.xml" data-href-ja="atom.ja.xml" data-href-en="atom.xml">Atom 1.0</a>
+          <a class="${BTN_BASE}" href="feed.ja.json" data-href-ja="feed.ja.json" data-href-en="feed.json">JSON Feed</a>
+          <a class="${BTN_BASE}" href="feeds.ja.opml" data-href-ja="feeds.ja.opml" data-href-en="feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml">OPML一括購読</a>
         </div>
       </div>
 
@@ -814,12 +894,13 @@ export async function buildLabsHtml({
     .map((lab) => {
       const items = labItemsMap.get(lab.id) || [];
       const latest = items[0] ? formatShortDate(items[0].publishedAt) : '—';
-      const rssUrl = `${base}/feeds/${lab.id}.xml`;
+      const rssJaUrl = `${base}/feeds/${lab.id}.ja.xml`;
+      const rssEnUrl = `${base}/feeds/${lab.id}.xml`;
       const previewItemsHtml = items
         .slice(0, 3)
         .map(
           (it) =>
-            `<li class="flex min-w-0 items-baseline gap-2"><time class="shrink-0 font-mono text-xs text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatShortDate(it.publishedAt).slice(5))}</time><a class="min-w-0 truncate underline-offset-3 hover:text-brand hover:underline" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title)}</a></li>`
+            `<li class="flex min-w-0 items-baseline gap-2"><time class="shrink-0 font-mono text-xs text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatShortDate(it.publishedAt).slice(5))}</time><a class="min-w-0 truncate underline-offset-3 hover:text-brand hover:underline" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(it.titleJa || it.title)}</span><span data-lang-text="en" lang="en">${esc(it.title)}</span></a></li>`
         )
         .join('');
 
@@ -839,10 +920,10 @@ export async function buildLabsHtml({
           ${previewItemsHtml}
         </ul>
         <div class="flex flex-wrap gap-1.5">
-          <a class="${LAB_BTN_OUTLINE}" href="../feeds/${esc(lab.id)}.xml">RSS 2.0</a>
-          <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.atom.xml">Atom</a>
-          <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.json">JSON</a>
-          <button class="${LAB_BTN_COPY}" type="button" data-copy="${esc(rssUrl)}" aria-label="${esc(lab.name)}のRSS URLをコピー">URLコピー</button>
+          <a class="${LAB_BTN_OUTLINE}" href="../feeds/${esc(lab.id)}.ja.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.xml" data-href-en="../feeds/${esc(lab.id)}.xml">RSS 2.0</a>
+          <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-en="../feeds/${esc(lab.id)}.atom.xml">Atom</a>
+          <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.json" data-href-ja="../feeds/${esc(lab.id)}.ja.json" data-href-en="../feeds/${esc(lab.id)}.json">JSON</a>
+          <button class="${LAB_BTN_COPY}" type="button" data-copy="${esc(rssJaUrl)}" data-copy-ja="${esc(rssJaUrl)}" data-copy-en="${esc(rssEnUrl)}" aria-label="${esc(lab.name)}のRSS URLをコピー">URLコピー</button>
         </div>
       </article>`;
     })
@@ -852,7 +933,7 @@ export async function buildLabsHtml({
       <h1 class="mb-2.5 text-2xl leading-tight font-extrabold tracking-tight text-balance sm:text-4xl">ラボ別フィード一覧</h1>
       <p class="mb-4.5 max-w-2xl text-base text-ink-muted">特定のAIラボのみを個別に購読したい場合は、以下の各ラボ専用フィード（RSS 2.0 / Atom 1.0 / JSON Feed）または OPML ファイルをご利用ください。</p>
       <div class="flex flex-wrap gap-2">
-        <a class="${BTN_PRIMARY}" href="../feeds.opml" download="frontier-ai-feeds.opml">OPMLで全ラボを一括インポート</a>
+        <a class="${BTN_PRIMARY}" href="../feeds.ja.opml" data-href-ja="../feeds.ja.opml" data-href-en="../feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml">OPMLで全ラボを一括インポート</a>
         <a class="${BTN_BASE}" href="../">← すべてのフィード一覧へ戻る</a>
       </div>`;
 

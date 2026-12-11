@@ -8,7 +8,8 @@ import { enrichItemsWithOgp } from './lib/ogp.ts';
 import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from './lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from './lib/render-html.ts';
 import { buildStepSummaryMarkdown, detectNewItems, loadPreviousBaseline } from './lib/summary.ts';
-import { parseSourcesConfig, type FeedItem, type LabSourceStats } from './lib/types.ts';
+import { seedTranslationsFromDeployedFeeds, translateItemsToJapanese } from './lib/translate.ts';
+import { parseSourcesConfig, type FeedItem, type LabSourceStats, type TranslationStats } from './lib/types.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -19,7 +20,9 @@ interface GenerateCliArgs {
   prevDir: string | null;
   summaryFile: string | null;
   cacheFile: string;
+  translationCacheFile: string;
   skipOgp: boolean;
+  skipTranslate: boolean;
   requireRsshub: boolean;
   strictAllLabs: boolean;
 }
@@ -31,7 +34,9 @@ function parseArgs(argv: string[]): GenerateCliArgs {
     prevDir: null,
     summaryFile: process.env.GITHUB_STEP_SUMMARY || null,
     cacheFile: join(ROOT_DIR, '.cache', 'ogp-cache.json'),
+    translationCacheFile: join(ROOT_DIR, '.cache', 'translation-cache.json'),
     skipOgp: false,
+    skipTranslate: false,
     requireRsshub: process.env.RSSHUB_REQUIRED === '1',
     strictAllLabs: false,
   };
@@ -47,8 +52,12 @@ function parseArgs(argv: string[]): GenerateCliArgs {
       args.summaryFile = resolve(argv[++i]);
     } else if (arg === '--cache-file' && argv[i + 1]) {
       args.cacheFile = resolve(argv[++i]);
+    } else if (arg === '--translation-cache-file' && argv[i + 1]) {
+      args.translationCacheFile = resolve(argv[++i]);
     } else if (arg === '--no-ogp') {
       args.skipOgp = true;
+    } else if (arg === '--no-translate') {
+      args.skipTranslate = true;
     } else if (arg === '--require-rsshub') {
       args.requireRsshub = true;
     } else if (arg === '--strict-all-labs') {
@@ -187,26 +196,64 @@ async function main(): Promise<void> {
     );
   }
 
-  // Write per-lab feeds (RSS 2.0, Atom 1.0, JSON Feed 1.1) after OGP enrichment
+  // Translate new/changed items to Japanese via cached Gemini 3.5 Flash-Lite API (fails open to English on error)
+  let translationStats: TranslationStats | null = null;
+  if (!args.fixturesDir && !args.skipTranslate) {
+    const seededEntries = await seedTranslationsFromDeployedFeeds({
+      siteUrl,
+      labs: config.labs,
+      prevDir: args.prevDir,
+      outDir,
+      skipRemote: Boolean(args.fixturesDir),
+    });
+    translationStats = await translateItemsToJapanese(allFilteredItems, {
+      cacheFile: args.translationCacheFile,
+      seededEntries,
+    });
+    console.log(
+      `[translate] model=${translationStats.model} enabled=${translationStats.enabled} ` +
+        `translated=${translationStats.translatedCount} cacheHits=${translationStats.cacheHits} ` +
+        `apiCalls=${translationStats.apiCalls} errors=${translationStats.errorCount} pruned=${translationStats.prunedEntries}`
+    );
+  }
+
+  // Write per-lab feeds in both English (`feeds/<id>.*`) and Japanese (`feeds/<id>.ja.*`)
   for (const lab of config.labs) {
     const dedupedLabItems = labItemsMap.get(lab.id) || [];
-    const labOutputs = buildFeedOutputs({
+    const labEnOutputs = buildFeedOutputs({
       title: `${lab.name} — Frontier AI Models Feed`,
-      description: `${lab.name} (${lab.tagline}) の新モデル・研究リリース更新フィード`,
+      description: `${lab.name} (${lab.tagline}) Frontier Model & Research Releases`,
       siteUrl,
       pageLink: lab.homepage,
       rssPath: `feeds/${lab.id}.xml`,
       atomPath: `feeds/${lab.id}.atom.xml`,
       jsonPath: `feeds/${lab.id}.json`,
-      language: config.site.language || 'ja',
+      feedLanguage: 'en',
+      language: 'en',
+      items: dedupedLabItems,
+      prefixLabName: false,
+    });
+    const labJaOutputs = buildFeedOutputs({
+      title: `${lab.name} — Frontier AI Models Feed (日本語)`,
+      description: `${lab.name} (${lab.tagline}) の新モデル・研究リリース更新フィード`,
+      siteUrl,
+      pageLink: lab.homepage,
+      rssPath: `feeds/${lab.id}.ja.xml`,
+      atomPath: `feeds/${lab.id}.ja.atom.xml`,
+      jsonPath: `feeds/${lab.id}.ja.json`,
+      feedLanguage: 'ja',
+      language: 'ja',
       items: dedupedLabItems,
       prefixLabName: false,
     });
 
     await Promise.all([
-      writeFile(join(feedsDir, `${lab.id}.xml`), labOutputs.rss2, 'utf8'),
-      writeFile(join(feedsDir, `${lab.id}.atom.xml`), labOutputs.atom1, 'utf8'),
-      writeFile(join(feedsDir, `${lab.id}.json`), labOutputs.json1, 'utf8'),
+      writeFile(join(feedsDir, `${lab.id}.xml`), labEnOutputs.rss2, 'utf8'),
+      writeFile(join(feedsDir, `${lab.id}.atom.xml`), labEnOutputs.atom1, 'utf8'),
+      writeFile(join(feedsDir, `${lab.id}.json`), labEnOutputs.json1, 'utf8'),
+      writeFile(join(feedsDir, `${lab.id}.ja.xml`), labJaOutputs.rss2, 'utf8'),
+      writeFile(join(feedsDir, `${lab.id}.ja.atom.xml`), labJaOutputs.atom1, 'utf8'),
+      writeFile(join(feedsDir, `${lab.id}.ja.json`), labJaOutputs.json1, 'utf8'),
     ]);
   }
 
@@ -220,7 +267,7 @@ async function main(): Promise<void> {
     );
   }
 
-  const combinedOutputs = buildFeedOutputs({
+  const combinedEnOutputs = buildFeedOutputs({
     title: config.site.title,
     description: config.site.description,
     siteUrl,
@@ -228,16 +275,40 @@ async function main(): Promise<void> {
     rssPath: 'feed.xml',
     atomPath: 'atom.xml',
     jsonPath: 'feed.json',
-    language: config.site.language || 'ja',
+    feedLanguage: 'en',
+    language: 'en',
     items: combinedItems,
     prefixLabName: true,
   });
 
-  const opml = buildOpml({
+  const combinedJaOutputs = buildFeedOutputs({
+    title: `${config.site.title} (日本語)`,
+    description: config.site.description,
+    siteUrl,
+    pageLink: `${siteUrl}/`,
+    rssPath: 'feed.ja.xml',
+    atomPath: 'atom.ja.xml',
+    jsonPath: 'feed.ja.json',
+    feedLanguage: 'ja',
+    language: 'ja',
+    items: combinedItems,
+    prefixLabName: true,
+  });
+
+  const opmlEn = buildOpml({
     siteTitle: config.site.title,
     siteUrl,
     labs: config.labs,
-    updatedDate: combinedOutputs.latestDate,
+    updatedDate: combinedEnOutputs.latestDate,
+    feedLanguage: 'en',
+  });
+
+  const opmlJa = buildOpml({
+    siteTitle: config.site.title,
+    siteUrl,
+    labs: config.labs,
+    updatedDate: combinedJaOutputs.latestDate,
+    feedLanguage: 'ja',
   });
 
   const [indexHtml, labsHtml] = await Promise.all([
@@ -246,7 +317,7 @@ async function main(): Promise<void> {
       siteUrl,
       labs: config.labs,
       combinedItems,
-      latestDate: combinedOutputs.latestDate,
+      latestDate: combinedEnOutputs.latestDate,
     }),
     buildLabsHtml({
       siteConfig: config.site,
@@ -257,10 +328,14 @@ async function main(): Promise<void> {
   ]);
 
   await Promise.all([
-    writeFile(join(outDir, 'feed.xml'), combinedOutputs.rss2, 'utf8'),
-    writeFile(join(outDir, 'atom.xml'), combinedOutputs.atom1, 'utf8'),
-    writeFile(join(outDir, 'feed.json'), combinedOutputs.json1, 'utf8'),
-    writeFile(join(outDir, 'feeds.opml'), opml, 'utf8'),
+    writeFile(join(outDir, 'feed.xml'), combinedEnOutputs.rss2, 'utf8'),
+    writeFile(join(outDir, 'atom.xml'), combinedEnOutputs.atom1, 'utf8'),
+    writeFile(join(outDir, 'feed.json'), combinedEnOutputs.json1, 'utf8'),
+    writeFile(join(outDir, 'feeds.opml'), opmlEn, 'utf8'),
+    writeFile(join(outDir, 'feed.ja.xml'), combinedJaOutputs.rss2, 'utf8'),
+    writeFile(join(outDir, 'atom.ja.xml'), combinedJaOutputs.atom1, 'utf8'),
+    writeFile(join(outDir, 'feed.ja.json'), combinedJaOutputs.json1, 'utf8'),
+    writeFile(join(outDir, 'feeds.ja.opml'), opmlJa, 'utf8'),
     writeFile(join(outDir, 'index.html'), indexHtml, 'utf8'),
     writeFile(join(labsPageDir, 'index.html'), labsHtml, 'utf8'),
   ]);
@@ -287,9 +362,10 @@ async function main(): Promise<void> {
       labItemsMap,
       labSourceStatsMap,
       combinedItems,
-      latestDate: combinedOutputs.latestDate,
+      latestDate: combinedEnOutputs.latestDate,
       diffResult,
       sourceWarnings,
+      translationStats,
     });
     await appendFile(args.summaryFile, summaryMarkdown, 'utf8');
     console.log(`[summary] Wrote GitHub Step Summary to ${args.summaryFile}`);
