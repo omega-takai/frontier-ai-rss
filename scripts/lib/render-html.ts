@@ -647,6 +647,7 @@ export interface BuildIndexHtmlParams {
   labs: HtmlLabInfo[];
   combinedItems: FeedItem[];
   latestDate: Date;
+  checkedAt?: Date;
 }
 
 const BTN_BASE =
@@ -667,9 +668,11 @@ export async function buildIndexHtml({
   labs,
   combinedItems,
   latestDate,
+  checkedAt = new Date(),
 }: BuildIndexHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
-  const updatedJst = formatJstDateTime(latestDate);
+  const updatedJst = formatJstSlashDateTime(latestDate);
+  const checkedJst = formatJstSlashDateTime(checkedAt);
 
   const filterButtonsHtml = [
     `<button class="${PILL_CLASS}" type="button" data-filter="all" aria-pressed="true">すべて (${combinedItems.length})</button>`,
@@ -681,10 +684,10 @@ export async function buildIndexHtml({
 
   const labColorMap: Record<string, string> = Object.fromEntries(labs.map((l) => [l.id, l.badgeColor]));
 
-  // Group combined items by UTC date (YYYY-MM-DD) for clear visual date sectioning
+  // Group combined items by JST date (YYYY-MM-DD, UTC+9) so timeline headers align with JST timestamps
   const groupedByDate = new Map<string, FeedItem[]>();
   for (const item of combinedItems) {
-    const dateKey = formatShortDate(item.publishedAt);
+    const dateKey = formatJstDateKey(item.publishedAt);
     const list = groupedByDate.get(dateKey);
     if (list) {
       list.push(item);
@@ -700,6 +703,7 @@ export async function buildIndexHtml({
       const rowsHtml = dayItems
         .map((item) => {
           const badgeColor = labColorMap[item.labId] || '#6366f1';
+          const itemJst = formatJstSlashDateTime(item.publishedAt);
           const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
           const tagsHtml = tags
             .map(
@@ -721,6 +725,7 @@ export async function buildIndexHtml({
               <div class="min-w-0 flex-1">
                 <div class="mb-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-ink-muted">
                   <span class="inline-flex items-center rounded-full bg-(--badge-color) px-2.5 py-0.5 text-xs font-bold text-white" style="--badge-color: ${esc(badgeColor)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
+                  <time class="font-mono text-xs font-medium text-ink-muted" data-entry-time datetime="${esc(item.publishedAt.toISOString())}">${esc(itemJst)}</time>
                   <div class="flex flex-wrap gap-1.5">${tagsHtml}</div>
                 </div>
                 <a class="mb-1 inline-block text-base font-bold text-ink underline-offset-3 hover:text-brand hover:underline" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
@@ -833,8 +838,9 @@ export async function buildIndexHtml({
         </div>
       </div>
 
-      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-muted">
-        <span>最新記事日時: <time class="font-mono font-semibold text-ink" datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time></span>
+      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
+        <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
+        <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
         <span>3時間おき自動更新</span>
         <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
       </div>`;
@@ -870,6 +876,7 @@ export interface BuildLabsHtmlParams {
   siteUrl: string;
   labs: HtmlLabInfo[];
   labItemsMap: Map<string, FeedItem[]>;
+  checkedAt?: Date;
 }
 
 const LAB_BTN_OUTLINE =
@@ -887,20 +894,23 @@ export async function buildLabsHtml({
   siteUrl,
   labs,
   labItemsMap,
+  checkedAt = new Date(),
 }: BuildLabsHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
+  const checkedJst = formatJstSlashDateTime(checkedAt);
 
   const labCardsHtml = labs
     .map((lab) => {
       const items = labItemsMap.get(lab.id) || [];
-      const latest = items[0] ? formatShortDate(items[0].publishedAt) : '—';
+      const latestItem = items[0] || null;
+      const latest = latestItem ? formatJstSlashDateTime(latestItem.publishedAt) : '—';
       const rssJaUrl = `${base}/feeds/${lab.id}.ja.xml`;
       const rssEnUrl = `${base}/feeds/${lab.id}.xml`;
       const previewItemsHtml = items
         .slice(0, 3)
         .map(
           (it) =>
-            `<li class="flex min-w-0 items-baseline gap-2"><time class="shrink-0 font-mono text-xs text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatShortDate(it.publishedAt).slice(5))}</time><a class="min-w-0 truncate underline-offset-3 hover:text-brand hover:underline" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(it.titleJa || it.title)}</span><span data-lang-text="en" lang="en">${esc(it.title)}</span></a></li>`
+            `<li class="flex min-w-0 items-baseline gap-2"><time class="shrink-0 font-mono text-xs text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatJstSlashDateTime(it.publishedAt))}</time><a class="min-w-0 truncate underline-offset-3 hover:text-brand hover:underline" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(it.titleJa || it.title)}</span><span data-lang-text="en" lang="en">${esc(it.title)}</span></a></li>`
         )
         .join('');
 
@@ -913,7 +923,7 @@ export async function buildLabsHtml({
         </div>
         <p class="text-sm text-ink-muted">${esc(lab.tagline)}</p>
         <div class="flex items-center justify-between text-xs text-ink-muted">
-          <span>最終記事: <time class="font-mono">${esc(latest)}</time></span>
+          <span>最新記事: <time class="font-mono"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
           <a class="font-semibold text-brand underline-offset-3 hover:underline" href="${esc(lab.homepage)}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
         </div>
         <ul class="flex flex-col gap-1.5 border-t border-line pt-2.5 text-xs" aria-label="${esc(lab.name)}の最新記事">
@@ -935,6 +945,9 @@ export async function buildLabsHtml({
       <div class="flex flex-wrap gap-2">
         <a class="${BTN_PRIMARY}" href="../feeds.ja.opml" data-href-ja="../feeds.ja.opml" data-href-en="../feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml">OPMLで全ラボを一括インポート</a>
         <a class="${BTN_BASE}" href="../">← すべてのフィード一覧へ戻る</a>
+      </div>
+      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
+        <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
       </div>`;
 
   const mainHtml = `
@@ -959,13 +972,15 @@ export async function buildLabsHtml({
   });
 }
 
-function formatShortDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+export function formatJstDateKey(date: Date): string {
+  return new Date(date.getTime() + JST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-function formatJstDateTime(date: Date): string {
-  const jst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
-  return `${jst.toISOString().slice(0, 16).replace('T', ' ')} JST`;
+export function formatJstSlashDateTime(date: Date): string {
+  const jstIso = new Date(date.getTime() + JST_OFFSET_MS).toISOString();
+  return `${jstIso.slice(0, 10).replace(/-/g, '/')} ${jstIso.slice(11, 16)}`;
 }
 
 const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;

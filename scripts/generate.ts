@@ -311,6 +311,7 @@ async function main(): Promise<void> {
     feedLanguage: 'ja',
   });
 
+  const checkedAt = new Date();
   const [indexHtml, labsHtml] = await Promise.all([
     buildIndexHtml({
       siteConfig: config.site,
@@ -318,12 +319,14 @@ async function main(): Promise<void> {
       labs: config.labs,
       combinedItems,
       latestDate: combinedEnOutputs.latestDate,
+      checkedAt,
     }),
     buildLabsHtml({
       siteConfig: config.site,
       siteUrl,
       labs: config.labs,
       labItemsMap,
+      checkedAt,
     }),
   ]);
 

@@ -346,6 +346,7 @@ test('Index HTML groups entries into semantic date sections with divider headers
     ],
     combinedItems: items,
     latestDate: items[0].publishedAt,
+    checkedAt: new Date('2026-12-08T12:34:00Z'),
   });
 
   assert.ok(html.includes('data-date="2026-12-08"'));
@@ -354,8 +355,12 @@ test('Index HTML groups entries into semantic date sections with divider headers
   assert.ok(html.includes('data-date="2026-12-04"'));
   assert.ok(html.includes('2026年12月4日 (金)'));
   assert.ok(html.includes('class="date-rule '));
-  // Latest article timestamp rendered in JST (2026-12-08T10:00:00Z -> 2026-12-08 19:00 JST)
-  assert.ok(html.includes('2026-12-08 19:00 JST'));
+  // Checked & latest timestamps and per-entry cassette timestamps rendered in JST `YYYY/MM/DD HH:mm`
+  assert.ok(html.includes('data-checked-at datetime="2026-12-08T12:34:00.000Z">2026/12/08 21:34</time>'));
+  assert.ok(html.includes('data-latest-at datetime="2026-12-08T10:00:00.000Z">2026/12/08 19:00</time>'));
+  assert.ok(html.includes('data-entry-time datetime="2026-12-08T10:00:00.000Z">2026/12/08 19:00</time>'));
+  assert.ok(html.includes('data-entry-time datetime="2026-12-08T05:00:00.000Z">2026/12/08 14:00</time>'));
+  assert.ok(html.includes('data-entry-time datetime="2026-12-04T00:00:00.000Z">2026/12/04 09:00</time>'));
   assert.equal(html.includes('10:00 UTC'), false);
   // Slack-style clickable date-jump triggers & single shared popover
   assert.ok(html.includes('data-date-trigger="2026-12-08"'));
@@ -418,15 +423,45 @@ test('Index HTML groups entries into semantic date sections with divider headers
       { id: 'xai', name: 'xAI', tagline: 't', homepage: 'https://grok.com/news', badgeColor: '#7c5cff' },
     ],
     labItemsMap: new Map([['openai', [items[0]]]]),
+    checkedAt: new Date('2026-12-08T12:34:00Z'),
   });
   assert.ok(labsHtml.includes('class="lab-grid '));
   assert.ok(labsHtml.includes('grid-template-rows: subgrid'));
   assert.ok(labsHtml.includes('aria-current="page">ラボ別フィード一覧</a>'));
+  assert.ok(labsHtml.includes('data-checked-at datetime="2026-12-08T12:34:00.000Z">2026/12/08 21:34</time>'));
+  assert.ok(labsHtml.includes('>2026/12/08 19:00</time>'));
   assert.ok(labsHtml.includes('../feeds/openai.ja.xml'));
   assert.ok(labsHtml.includes('../feeds/openai.xml'));
   assert.ok(labsHtml.includes('data-lang-switch="ja"'));
   assert.ok(labsHtml.includes('data-lang-switch="en"'));
   assert.equal(labsHtml.includes('id="date-jump-popover"'), false);
+
+  // Midnight UTC -> JST boundary alignment: `2026-12-10T19:34:56Z` (2026/12/11 04:34 JST) must group under Dec 11 JST
+  const boundaryItem: FeedItem = {
+    id: 'https://www.amazon.science/blog/automation-bench',
+    url: 'https://www.amazon.science/blog/automation-bench',
+    title: 'Shoring up the AutomationBench benchmark',
+    summary: 'Benchmark analysis.',
+    publishedAt: new Date('2026-12-10T19:34:56Z'),
+    categories: [],
+    matchedTags: [],
+    labId: 'amazon',
+    labName: 'Amazon (Nova / AWS AI / Science)',
+  };
+  const boundaryHtml = await buildIndexHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs: [{ id: 'amazon', name: 'Amazon (Nova / AWS AI / Science)', tagline: 't', homepage: 'https://www.amazon.science/', badgeColor: '#c86400' }],
+    combinedItems: [boundaryItem],
+    latestDate: boundaryItem.publishedAt,
+    checkedAt: new Date('2026-12-11T13:46:10Z'),
+  });
+  assert.ok(boundaryHtml.includes('data-date="2026-12-11"'));
+  assert.ok(boundaryHtml.includes('2026年12月11日 (金)'));
+  assert.equal(boundaryHtml.includes('data-date="2026-12-10"'), false);
+  assert.ok(boundaryHtml.includes('data-checked-at datetime="2026-12-11T13:46:10.000Z">2026/12/11 22:46</time>'));
+  assert.ok(boundaryHtml.includes('data-latest-at datetime="2026-12-10T19:34:56.000Z">2026/12/11 04:34</time>'));
+  assert.ok(boundaryHtml.includes('data-entry-time datetime="2026-12-10T19:34:56.000Z">2026/12/11 04:34</time>'));
 });
 
 test('Self-hosted RSSHub client supports pure rsshub routes and automatic primary->RSSHub fallback', async () => {
