@@ -135,7 +135,7 @@
     {
       "id": "google",
       "name": "Google DeepMind & Gemini",
-      "tagline": "Gemini / Gemma / Genie / Alpha-series & Google Research",
+      "tagline": "Gemini / Gemma / Genie / Alpha-series, Google Research & Workspace AI",
       "homepage": "https://deepmind.google/blog/",
       "badgeColor": "#4285f4",
       "sources": [
@@ -157,6 +157,23 @@
           "rsshubFallbackRoute": "/google/research",
           "fixture": "deepmind_rss_try.xml",
           "label": "Google Research Blog RSS"
+        },
+        {
+          "type": "rss",
+          "url": "https://blog.google/company-news/inside-google/message-ceo/rss/",
+          "label": "Google CEO Announcements RSS"
+        },
+        {
+          "type": "rss",
+          "url": "https://blog.google/products/google-cloud/rss/",
+          "requireTitleRegex": "\\b(gemini|gemma|genie|veo|imagen|lyria|synthid|antigravity|nano banana|alphafold|alphaproof|alphagenome|frontier|foundation model)\\b",
+          "label": "Google Cloud & Enterprise AI Blog RSS"
+        },
+        {
+          "type": "google-workspace-blog-html",
+          "url": "https://workspace.google.com/blog/product-announcements",
+          "requireTitleRegex": "\\b(gemini|gemma|genie|veo|imagen|lyria|nano banana|antigravity|agent|agents|agentic|frontier|foundation model)\\b",
+          "label": "Google Workspace Product Announcements"
         }
       ]
     },

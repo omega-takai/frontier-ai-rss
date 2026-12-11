@@ -25,7 +25,7 @@ https://omega-takai.github.io/frontier-ai-rss/
 
 - **OpenAI**: News / Developers Blog / Cookbook / ChatGPT Release Notes
 - **Anthropic**: Newsroom / Research / Engineering / Frontier Red Team
-- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog
+- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog / CEO & Cloud AI Blog / Workspace Product Announcements
 - **xAI**: Grok News (`grok.com/news`) / Grok Product Changelog (`Grok Build` & `Grok Bot`) / SpaceXSI News / Developer Release Notes
 - **Amazon**: Amazon Science / AWS News Blog (AI) / AWS ML Blog
 

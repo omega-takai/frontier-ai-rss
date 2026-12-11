@@ -21,7 +21,7 @@ flowchart TD
 
     subgraph Sources["外部データソース (5 AI Labs)"]
         S1["公式 RSS 2.0 / Atom (OpenAI, Google, Amazon)"]
-        S2["公式 HTML + Sitemap (Anthropic, xAI)"]
+        S2["公式 HTML + Sitemap (Anthropic, xAI, Google Workspace)"]
     end
 
     subgraph Runner["GitHub Actions (ubuntu-latest / Node 26 Native TS)"]
@@ -68,7 +68,7 @@ flowchart TD
 これにより常駐サーバー費用ゼロ・AGPL-3.0 とのプロセス分離を保ったまま、以下の3パターンを統合しています。
 
 1. **直接 RSS 取得（`type: "rss"`）**：公式 RSS が提供されているソースを最速で取得。
-2. **セマンティック HTML + Sitemap 解析（`anthropic-html`, `xai-*`）**：CSS Modules のハッシュクラスに依存せず、`<article>`・`<time>`・`[data-listing-row]` 等の意味的構造と `sitemap.xml` の `<lastmod>` を組み合わせて抽出。
+2. **セマンティック HTML + Sitemap 解析（`anthropic-html`, `xai-*`, `google-workspace-blog-html`）**：CSS Modules のハッシュクラスに依存せず、`<article>`・`<time>`・`[data-listing-row]`・`AF_initDataCallback` 等の意味的構造と `sitemap.xml` の `<lastmod>` を組み合わせて抽出。
 3. **RSSHub 専用ルート & 自動フォールバック（`type: "rsshub"` / `rsshubFallbackRoute`）**：Astro シリアライズ等で直接解析が煩雑なサイト（OpenAI Cookbook 等）の取得に加え、プライマリ取得がエラーまたは `0件` になった際の自動バックアップ経路として機能。
 
 ```mermaid
@@ -147,7 +147,7 @@ flowchart LR
 | --- | --- | --- |
 | [`update-feed.yml`](../.github/workflows/update-feed.yml) | 3時間おき (`23 2,5,8,11,14,17,20,23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP キャッシュ復元、フィード生成・新着差分 Step Summary 出力、`xmllint` 検証、GitHub Pages デプロイ |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
-| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全18ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメントまたは障害 Issue 自動連携 |
+| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全21ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメントまたは障害 Issue 自動連携 |
 | [`keepalive.yml`](../.github/workflows/keepalive.yml) | 12時間おき (`43 4,16 * * *`) / ワークフロー変更時 / 手動 | 60日無活動タイマー延長、YAML変更時の `disable → enable` スケジューラ強制再登録、および8時間以上未発火時の `workflow_dispatch` 自動復旧（Watchdog） |
 
 ### cron スケジュールの混雑・ドロップ回避・自動復旧設計（3層防御）
@@ -172,7 +172,7 @@ sequenceDiagram
     participant GH as GitHub PR / Issues
 
     Cron->>Test: 外部疎通・構造チェック実行
-    Test->>Sites: 18ソース取得 + OGP確認 + フォールバック検証
+    Test->>Sites: 21ソース取得 + OGP確認 + フォールバック検証
     Sites-->>Test: HTTPレスポンス (XML / HTML)
     Test-->>Report: external-test-report.json 出力
 

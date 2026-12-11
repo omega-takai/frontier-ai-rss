@@ -61,13 +61,20 @@ export interface XaiReleaseNotesHtmlSourceConfig extends BaseSourceConfig {
   canonicalBaseUrl?: string;
 }
 
+export interface GoogleWorkspaceBlogHtmlSourceConfig extends BaseSourceConfig {
+  type: 'google-workspace-blog-html';
+  sitemapUrl?: string;
+  sitemapFixture?: string;
+}
+
 export type SourceConfig =
   | RssSourceConfig
   | RsshubSourceConfig
   | AnthropicHtmlSourceConfig
   | GrokPortalHtmlSourceConfig
   | XaiNewsHtmlSourceConfig
-  | XaiReleaseNotesHtmlSourceConfig;
+  | XaiReleaseNotesHtmlSourceConfig
+  | GoogleWorkspaceBlogHtmlSourceConfig;
 
 export interface LabSummary {
   id: string;
@@ -108,6 +115,7 @@ export interface RelevanceInput {
   title: string;
   url: string;
   summary?: string;
+  needsSummaryEnrichment?: boolean;
   categories?: string[];
 }
 
@@ -201,6 +209,7 @@ const VALID_SOURCE_TYPES = new Set([
   'grok-portal-html',
   'xai-news-html',
   'xai-release-notes-html',
+  'google-workspace-blog-html',
 ]);
 
 /**

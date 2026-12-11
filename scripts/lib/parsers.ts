@@ -32,9 +32,9 @@ export function normalizeUrl(rawUrl: string | null | undefined, baseUrl: string)
   if (!rawUrl) return null;
   try {
     const u = new URL(rawUrl.trim(), baseUrl);
-    u.searchParams.delete('utm_source');
-    u.searchParams.delete('utm_medium');
-    u.searchParams.delete('utm_campaign');
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+      u.searchParams.delete(key);
+    }
     return u.toString();
   } catch {
     return null;
@@ -620,6 +620,241 @@ export function parseXaiReleaseNotesHtml(
   });
 
   return items;
+}
+
+export interface ParseGoogleWorkspaceBlogOptions {
+  baseUrl: string;
+  sitemapDates?: Map<string, Date>;
+  lab: LabSummary;
+}
+
+type WorkspaceCandidateItem = Omit<FeedItem, 'publishedAt'> & { publishedAt: Date | null };
+
+function isWorkspaceArticleUrl(urlStr: string, baseHost: string): boolean {
+  try {
+    const u = new URL(urlStr);
+    if (u.hostname !== baseHost && u.hostname !== 'workspace.google.com') return false;
+    const segments = u.pathname.split('/').filter(Boolean);
+    // Article pages sit under `/blog/<category>/<slug>`; exclude index/channel pages and search routes
+    if (segments[0] !== 'blog' || segments.length < 3) return false;
+    return segments[1] !== 'search';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extract top-level `data: [...]` JSON arrays from Google `AF_initDataCallback(...)` script blocks
+ * using a balanced-bracket scanner so brackets inside headlines/descriptions cannot truncate payloads.
+ */
+function extractAfInitDataArrays(scriptText: string): unknown[] {
+  const parsedArrays: unknown[] = [];
+  let cursor = 0;
+
+  while (cursor < scriptText.length) {
+    const cbIdx = scriptText.indexOf('AF_initDataCallback(', cursor);
+    if (cbIdx < 0) break;
+
+    const rest = scriptText.slice(cbIdx);
+    const dataMatch = /\bdata\s*:\s*\[/.exec(rest);
+    if (!dataMatch) {
+      cursor = cbIdx + 'AF_initDataCallback('.length;
+      continue;
+    }
+
+    const arrayStart = cbIdx + dataMatch.index + dataMatch[0].length - 1;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let arrayEnd = -1;
+
+    for (let i = arrayStart; i < scriptText.length; i++) {
+      const ch = scriptText[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '[') {
+        depth += 1;
+      } else if (ch === ']') {
+        depth -= 1;
+        if (depth === 0) {
+          arrayEnd = i + 1;
+          break;
+        }
+      }
+    }
+
+    if (arrayEnd > arrayStart) {
+      try {
+        parsedArrays.push(JSON.parse(scriptText.slice(arrayStart, arrayEnd)));
+      } catch {
+        // Ignore malformed callback data and continue scanning
+      }
+      cursor = arrayEnd;
+    } else {
+      cursor = arrayStart + 1;
+    }
+  }
+
+  return parsedArrays;
+}
+
+/**
+ * Parse Google Workspace Blog SSR pages (`https://workspace.google.com/blog/product-announcements`).
+ * Extracts structured `AF_initDataCallback` payloads (including Unix timestamps) and falls back
+ * to semantic `<a href*="/blog/">` + `<time>` DOM cards without relying on hashed CSS class names.
+ */
+export function parseGoogleWorkspaceBlogHtml(
+  htmlText: string,
+  { baseUrl, sitemapDates = new Map(), lab }: ParseGoogleWorkspaceBlogOptions
+): FeedItem[] {
+  const $ = cheerio.load(htmlText);
+  const byUrl = new Map<string, WorkspaceCandidateItem>();
+  const baseHost = new URL(baseUrl).hostname;
+
+  const upsert = (candidate: WorkspaceCandidateItem): void => {
+    const existing = byUrl.get(candidate.url);
+    if (!existing) {
+      byUrl.set(candidate.url, candidate);
+      return;
+    }
+    if (!existing.publishedAt && candidate.publishedAt) {
+      existing.publishedAt = candidate.publishedAt;
+    }
+    if (!existing.image && candidate.image) {
+      existing.image = candidate.image;
+    }
+    if (
+      (existing.needsSummaryEnrichment && !candidate.needsSummaryEnrichment) ||
+      (candidate.summary.length > existing.summary.length && !candidate.needsSummaryEnrichment)
+    ) {
+      existing.summary = candidate.summary;
+      existing.needsSummaryEnrichment = candidate.needsSummaryEnrichment;
+    }
+    const mergedCats = new Set([...(existing.categories || []), ...(candidate.categories || [])]);
+    existing.categories = [...mergedCats];
+  };
+
+  // 1. Structured `AF_initDataCallback` tuples (provides exact publish timestamps)
+  $('script').each((_, s) => {
+    const scriptText = $(s).html() || '';
+    if (!scriptText.includes('AF_initDataCallback')) return;
+
+    const payloads = extractAfInitDataArrays(scriptText);
+    const walk = (node: unknown): void => {
+      if (!Array.isArray(node)) return;
+
+      if (
+        node.length >= 9 &&
+        typeof node[0] === 'string' &&
+        typeof node[1] === 'string' &&
+        node[1].trim().length > 0 &&
+        typeof node[7] === 'string'
+      ) {
+        const url = normalizeUrl(node[7], baseUrl);
+        if (url && isWorkspaceArticleUrl(url, baseHost)) {
+          const pathname = new URL(url).pathname.replace(/\/$/, '');
+          const rawTimestamp = Array.isArray(node[8]) && typeof node[8][0] === 'number' ? node[8][0] : null;
+          let publishedAt: Date | null = null;
+          if (rawTimestamp !== null && Number.isFinite(rawTimestamp) && rawTimestamp > 0) {
+            const ms = rawTimestamp > 1e11 ? rawTimestamp : rawTimestamp * 1000;
+            const d = new Date(ms);
+            if (!Number.isNaN(d.getTime())) publishedAt = d;
+          }
+          if (!publishedAt) {
+            publishedAt = sitemapDates.get(pathname) || sitemapDates.get(url.replace(/\/$/, '')) || null;
+          }
+
+          const category = sanitizePlainText(node[0]);
+          const title = sanitizePlainText(node[1]);
+          const subtitle = typeof node[2] === 'string' ? cleanExcerpt(node[2], '') : '';
+          const rawImg = Array.isArray(node[3])
+            ? node[3].find(
+                (entry): entry is string =>
+                  typeof entry === 'string' &&
+                  entry.trim().length > 0 &&
+                  !/\s/.test(entry.trim()) &&
+                  !entry.trim().startsWith('data:')
+              ) || null
+            : null;
+          const image = rawImg ? normalizeUrl(rawImg, baseUrl) : null;
+
+          upsert({
+            id: url,
+            url,
+            title,
+            summary: subtitle || `Google Workspace Blog: ${title}`,
+            needsSummaryEnrichment: !subtitle,
+            publishedAt,
+            categories: category ? [category] : ['Workspace'],
+            image,
+            labId: lab.id,
+            labName: lab.name,
+          });
+          return;
+        }
+      }
+
+      for (const child of node) {
+        walk(child);
+      }
+    };
+
+    for (const payload of payloads) {
+      walk(payload);
+    }
+  });
+
+  // 2. Semantic DOM fallback (`a[href*="/blog/"]` with headings / `<time>` / `[track-type="tag"]`)
+  $('a[href*="/blog/"]').each((_, a) => {
+    const $a = $(a);
+    const url = normalizeUrl($a.attr('href'), baseUrl);
+    if (!url || !isWorkspaceArticleUrl(url, baseHost)) return;
+
+    const existing = byUrl.get(url);
+    if (existing?.publishedAt) return;
+
+    const title = sanitizePlainText($a.find('h1, h2, h3, h4, h5, h6').first().text());
+    if (!title) return;
+
+    const pathname = new URL(url).pathname.replace(/\/$/, '');
+    const timeText = $a.find('time').first().attr('datetime') || $a.find('time').first().text().trim();
+    const publishedAt =
+      parseDateSafe(timeText) ||
+      sitemapDates.get(pathname) ||
+      sitemapDates.get(url.replace(/\/$/, '')) ||
+      null;
+
+    const category = sanitizePlainText($a.find('[track-type="tag"]').first().text());
+    const rawImg = $a.find('img[src]').first().attr('src');
+    const image = rawImg && !rawImg.startsWith('data:') ? normalizeUrl(rawImg, baseUrl) : null;
+
+    upsert({
+      id: url,
+      url,
+      title,
+      summary: `Google Workspace Blog: ${title}`,
+      needsSummaryEnrichment: true,
+      publishedAt,
+      categories: category ? [category] : ['Workspace'],
+      image,
+      labId: lab.id,
+      labName: lab.name,
+    });
+  });
+
+  return [...byUrl.values()].filter(
+    (item): item is FeedItem => item.publishedAt instanceof Date && !Number.isNaN(item.publishedAt.getTime())
+  );
 }
 
 function isMonthYearOnly(text: string): boolean {

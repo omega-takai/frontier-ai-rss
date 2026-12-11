@@ -1,6 +1,7 @@
 import { fetchText } from './http.ts';
 import {
   parseAnthropicHtml,
+  parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
   parseSitemapDates,
   parseXaiNewsHtml,
@@ -19,7 +20,7 @@ export interface CollectSourceOptions {
  * Fetch and parse raw items from a single configured source definition.
  * Supports:
  * - Direct official RSS/Atom (`type: "rss"`)
- * - Semantic HTML + Sitemap parsers (`anthropic-html`, `grok-portal-html`, `xai-news-html`, `xai-release-notes-html`)
+ * - Semantic HTML + Sitemap parsers (`anthropic-html`, `grok-portal-html`, `xai-news-html`, `xai-release-notes-html`, `google-workspace-blog-html`)
  * - Self-hosted RSSHub container routes (`type: "rsshub"`)
  * - Automatic dual-path fallback via `source.rsshubFallbackRoute` when primary fails or yields 0 items
  */
@@ -165,6 +166,21 @@ async function collectPrimaryItems(
         canonicalBaseUrl: source.canonicalBaseUrl || source.url,
         lab,
         referenceYear: new Date().getUTCFullYear(),
+      });
+    }
+
+    case 'google-workspace-blog-html': {
+      const [html, sitemapXml] = await Promise.all([
+        fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
+        source.sitemapUrl
+          ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
+          : Promise.resolve(''),
+      ]);
+      const sitemapDates = parseSitemapDates(sitemapXml);
+      return parseGoogleWorkspaceBlogHtml(html, {
+        baseUrl: source.url,
+        sitemapDates,
+        lab,
       });
     }
 

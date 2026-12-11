@@ -10,7 +10,8 @@ export function evaluateFrontierRelevance(
 ): RelevanceEvaluation {
   const urlLower = item.url.toLowerCase();
   const titleLower = item.title.toLowerCase();
-  const descLower = (item.summary || '').toLowerCase();
+  const effectiveSummary = item.needsSummaryEnrichment ? '' : item.summary || '';
+  const descLower = effectiveSummary.toLowerCase();
   const combined = `${titleLower} ${descLower} ${(item.categories || []).join(' ').toLowerCase()}`;
 
   // 1. Hard URL exclusions (e.g., customer case studies, IPO filings)
@@ -86,7 +87,7 @@ export function evaluateFrontierRelevance(
   }
 
   // Penalize corporate PR / regional sales partnership posts that are not model releases
-  if (prNoiseRe && prNoiseRe.test(`${item.title} ${item.summary || ''}`) && !hasReleaseSignal) {
+  if (prNoiseRe && prNoiseRe.test(`${item.title} ${effectiveSummary}`) && !hasReleaseSignal) {
     score -= 5;
   }
 

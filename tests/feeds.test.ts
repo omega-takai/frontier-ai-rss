@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { collectSourceItems } from '../scripts/lib/collect.ts';
 import { evaluateFrontierRelevance } from '../scripts/lib/filter.ts';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.ts';
-import { parseAnthropicHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.ts';
+import { normalizeUrl, parseAnthropicHtml, parseGoogleWorkspaceBlogHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.ts';
 import { buildFeedOutputs, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.ts';
@@ -649,4 +649,130 @@ test('GitHub Step Summary detects new articles vs previous JSON feeds and avoids
   });
   assert.ok(mdUnchanged.includes('## ✅ 新着記事なし（前回から変更なし）'));
   assert.ok(mdUnchanged.includes('| **OpenAI** | 1件 | 0 | `2026-12-08` |'));
+});
+
+test('Google Workspace parser extracts AF_initDataCallback posts, strips UTM params, and filters AI announcements', async () => {
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+
+  assert.equal(
+    normalizeUrl(
+      'https://blog.google/company-news/inside-google/message-ceo/gemini-agent-expansion/?utm_source=tw&utm_medium=social&utm_campaign=og',
+      'https://blog.google/'
+    ),
+    'https://blog.google/company-news/inside-google/message-ceo/gemini-agent-expansion/'
+  );
+  assert.equal(
+    normalizeUrl(
+      'https://workspace.google.com/blog/product-announcements/introducing-the-gemini-agent-and-minis-in-google-workspace?utm_source=twitter&utm_medium=unpaidsoc&utm_campaign=FY26-Q4-AMER-googleworkspace_workspaceblog_Product-Education&utm_content=-&utm_term=-&hl=en',
+      'https://workspace.google.com/blog/product-announcements'
+    ),
+    'https://workspace.google.com/blog/product-announcements/introducing-the-gemini-agent-and-minis-in-google-workspace?hl=en'
+  );
+
+  // AF_initDataCallback payload with undated hero tuple + dated list tuple + non-AI post + channel URL
+  const afPayload = [
+    ['Product Announcements'],
+    ['Google Workspace Blog', null, [1796880661, 89399000], null, 'https://workspace.google.com/blog'],
+    [
+      [
+        'Product Announcements',
+        'Welcome to the agentic workspace: introducing the Gemini agent and minis in Google Workspace',
+        null,
+        [
+          'https://storage.googleapis.com/gweb-cloudblog-publish/images/hero-1800.png',
+          'https://storage.googleapis.com/gweb-cloudblog-publish/images/hero-900.png 890w, https://storage.googleapis.com/gweb-cloudblog-publish/images/hero-1800.png 1780w',
+        ],
+        null,
+        8,
+        null,
+        'https://workspace.google.com/blog/product-announcements/introducing-the-gemini-agent-and-minis-in-google-workspace',
+        null,
+      ],
+      [
+        'Product Announcements',
+        'Welcome to the agentic workspace: introducing the Gemini agent and minis in Google Workspace',
+        null,
+        ['https://storage.googleapis.com/gweb-cloudblog-publish/images/hero-700.png'],
+        null,
+        8,
+        null,
+        'https://workspace.google.com/blog/product-announcements/introducing-the-gemini-agent-and-minis-in-google-workspace',
+        [1796855400],
+      ],
+      [
+        'Product Announcements',
+        'Google named a Leader in the 2026–2027 IDC MarketScape for Worldwide Team Collaboration Applications',
+        null,
+        ['https://storage.googleapis.com/gweb-cloudblog-publish/images/idc-700.png'],
+        null,
+        3,
+        null,
+        'https://workspace.google.com/blog/product-announcements/google-named-a-leader-in-the-20262027-idc-marketscape-for-worldwide-team-collaboration-applications',
+        [1796950800],
+      ],
+      [
+        'Product Announcements',
+        'Channel Index Link [Should Be Ignored]',
+        null,
+        null,
+        null,
+        1,
+        null,
+        'https://workspace.google.com/blog/product-announcements',
+        [1796950800],
+      ],
+    ],
+  ];
+  const html = `<!doctype html><html><head></head><body>
+    <script>AF_initDataCallback({key: 'ds:0', hash: '1', data:${JSON.stringify(afPayload)}, sideChannel: {}});</script>
+  </body></html>`;
+
+  const lab = { id: 'google', name: 'Google DeepMind & Gemini' };
+  const parsed = parseGoogleWorkspaceBlogHtml(html, {
+    baseUrl: 'https://workspace.google.com/blog/product-announcements',
+    lab,
+  });
+
+  assert.equal(parsed.length, 2);
+  const targetPost = parsed.find((it) => it.url.includes('introducing-the-gemini-agent-and-minis'));
+  assert.ok(targetPost);
+  assert.equal(targetPost.publishedAt.toISOString(), '2026-12-09T22:30:00.000Z');
+  assert.deepEqual(targetPost.categories, ['Product Announcements']);
+  assert.equal(targetPost.image, 'https://storage.googleapis.com/gweb-cloudblog-publish/images/hero-1800.png');
+  assert.equal(targetPost.needsSummaryEnrichment, true);
+
+  // Semantic DOM fallback when AF_initDataCallback is absent
+  const fallbackHtml = `<a href="https://workspace.google.com/blog/product-announcements/built-for-trust-and-control">
+    <span track-type="tag">Product Announcements</span>
+    <h5>Built for trust and control: New AI agent protections in Google Workspace</h5>
+    <time datetime="2026-11-25">Nov 25, 2026</time>
+  </a>`;
+  const fallbackParsed = parseGoogleWorkspaceBlogHtml(fallbackHtml, {
+    baseUrl: 'https://workspace.google.com/blog/product-announcements',
+    lab,
+  });
+  assert.equal(fallbackParsed.length, 1);
+  assert.equal(fallbackParsed[0].publishedAt.toISOString(), '2026-11-25T00:00:00.000Z');
+  assert.deepEqual(fallbackParsed[0].categories, ['Product Announcements']);
+
+  // Relevance filter keeps CEO + Workspace Gemini announcements while rejecting MarketScape PR
+  const ceoEval = evaluateFrontierRelevance(
+    {
+      title: 'Bringing the Gemini agent to businesses everywhere',
+      url: 'https://blog.google/company-news/inside-google/message-ceo/gemini-agent-expansion/',
+      categories: ['A message from our CEO', 'Google Cloud'],
+    },
+    config.filter
+  );
+  assert.equal(ceoEval.keep, true);
+  assert.ok(ceoEval.matchedTags.includes('Gemini'));
+
+  const wsEval = evaluateFrontierRelevance(targetPost, config.filter);
+  assert.equal(wsEval.keep, true);
+  assert.ok(wsEval.matchedTags.includes('Gemini'));
+
+  const marketScapePost = parsed.find((it) => it.url.includes('idc-marketscape'));
+  assert.ok(marketScapePost);
+  const marketScapeEval = evaluateFrontierRelevance(marketScapePost, config.filter);
+  assert.equal(marketScapeEval.keep, false);
 });
