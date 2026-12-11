@@ -2,8 +2,8 @@ name: Update Frontier AI RSS Feeds (Pages Artifact)
 
 on:
   schedule:
-    # 12時間おき・完全オフピーク実行（24と互いに素な時間 11,23 UTC × 60と互いに素な分 23 で */N の混雑・ドロップを回避: 08:23 / 20:23 JST）
-    - cron: '23 11,23 * * *'
+    # 3時間おき・オフピーク実行（0/6/12/18 UTC の4大混雑帯と 00/30 分を完全回避: JST 02:23, 05:23, 08:23, 11:23, 14:23, 17:23, 20:23, 23:23）
+    - cron: '23 2,5,8,11,14,17,20,23 * * *'
   workflow_dispatch: {}
   push:
     branches: [main]

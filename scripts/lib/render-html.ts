@@ -755,7 +755,7 @@ export async function buildIndexHtml({
 
       <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-muted">
         <span>最新記事日時: <time class="font-mono font-semibold text-ink" datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time></span>
-        <span>12時間おき自動更新 (08:23 / 20:23 JST)</span>
+        <span>3時間おき自動更新</span>
         <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
       </div>`;
 

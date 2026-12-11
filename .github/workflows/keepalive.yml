@@ -1,9 +1,15 @@
-name: Keepalive Scheduled Workflows
+name: Keepalive & Schedule Watchdog
 
 on:
   schedule:
-    # 毎月1日・15日の 05:23 UTC に60日無活動タイマーをリセット（毎時0分の混雑を避けて23分に実行）
-    - cron: '23 5 1,15 * *'
+    # 12時間おき（update-feed.yml とは別系統のオフピーク 04:43 / 16:43 UTC = 13:43 / 01:43 JST）に
+    # 60日無活動タイマー延長と update-feed.yml の cron スタック監視・自動復旧を実行
+    - cron: '43 4,16 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/update-feed.yml'
+      - '.github/workflows/external-test.yml'
   workflow_dispatch: {}
 
 permissions:
@@ -15,15 +21,68 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  keepalive:
+  keepalive-and-watchdog:
     runs-on: ubuntu-latest
     steps:
-      - name: Refresh 60-day inactivity timer for scheduled workflows
+      - name: Re-register schedules, refresh 60-day timer, and heal stalled feed cron
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          gh workflow enable update-feed.yml
+          set -euo pipefail
+
+          re_register() {
+            local wf="$1"
+            gh workflow disable "$wf"
+            sleep 2
+            gh workflow enable "$wf"
+          }
+
+          # 1. ワークフローYAML変更時: cron変更が内部スケジューラに反映されないGitHub既知バグを防ぐため強制再登録
+          if [ "$EVENT_NAME" = "push" ]; then
+            re_register update-feed.yml
+            re_register external-test.yml
+            gh workflow enable keepalive.yml
+            {
+              echo "## 🔄 スケジューラ強制再登録完了"
+              echo ""
+              echo "ワークフロー定義の更新を検知したため、\`update-feed.yml\` と \`external-test.yml\` を \`disable → enable\` で再登録しました。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # 2. 定期Watchdog & 60日無活動タイマー延長
           gh workflow enable external-test.yml
           gh workflow enable keepalive.yml
-          echo "Successfully refreshed 60-day inactivity timer for scheduled workflows"
+
+          LAST_CREATED="$(gh api "repos/${GH_REPO}/actions/workflows/update-feed.yml/runs?per_page=1" --jq '.workflow_runs[0].created_at // empty')"
+          NOW_EPOCH="$(date +%s)"
+          if [ -n "$LAST_CREATED" ]; then
+            LAST_EPOCH="$(date -d "$LAST_CREATED" +%s)"
+            GAP_SEC=$(( NOW_EPOCH - LAST_EPOCH ))
+          else
+            GAP_SEC=999999
+          fi
+          GAP_HOURS="$(awk -v s="$GAP_SEC" 'BEGIN { printf "%.1f", s / 3600 }')"
+
+          # 8時間（28800秒 = 3時間枠が2回連続で未発火）を超えていたらスタックと判定し再登録＋即時起動
+          if [ "$GAP_SEC" -gt 28800 ]; then
+            echo "::warning::update-feed.yml has not run for ${GAP_HOURS}h (>8h). Re-registering cron and dispatching recovery run."
+            re_register update-feed.yml
+            gh workflow run update-feed.yml --ref main
+            {
+              echo "## 🛠️ フィード更新スケジュールの自動復旧を実行"
+              echo ""
+              echo "- 前回実行からの経過時間: **${GAP_HOURS} 時間**（最終: \`${LAST_CREATED:-なし}\`）"
+              echo "- 対応: \`update-feed.yml\` を \`disable → enable\` で強制再登録し、\`workflow_dispatch\` で即時リカバリー起動しました。"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh workflow enable update-feed.yml
+            {
+              echo "## ✅ スケジュール稼働正常（Keepalive 更新済）"
+              echo ""
+              echo "- \`update-feed.yml\` 前回実行: **${GAP_HOURS} 時間前**（\`${LAST_CREATED}\`）"
+              echo "- 全定期実行ワークフローの60日無活動タイマーをリフレッシュしました。"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
