@@ -14,7 +14,7 @@
 ```mermaid
 flowchart TD
     subgraph Triggers["トリガー"]
-        T1["定期実行 cron (3時間おき)"]
+        T1["定期実行 cron (12時間おき)"]
         T2["コード・定義変更 push"]
         T3["手動実行 workflow_dispatch"]
     end
@@ -154,7 +154,7 @@ flowchart LR
 
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
-| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 3時間おき (`23 2,5,8,11,14,17,20,23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP キャッシュ復元、フィード生成・新着差分 Step Summary 出力、`xmllint` 検証、GitHub Pages デプロイ |
+| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11 * * *` / `23 23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP・翻訳キャッシュ復元、日英2言語フィード生成・新着差分 Step Summary 出力、`xmllint` 検証、GitHub Pages デプロイ |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
 | [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全21ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメントまたは障害 Issue 自動連携 |
 | [`keepalive.yml`](../.github/workflows/keepalive.yml) | 12時間おき (`43 4,16 * * *`) / ワークフロー変更時 / 手動 | 60日無活動タイマー延長、YAML変更時の `disable → enable` スケジューラ強制再登録、および8時間以上未発火時の `workflow_dispatch` 自動復旧（Watchdog） |
@@ -163,8 +163,8 @@ flowchart LR
 
 GitHub Actions の `on: schedule` は共有キュー上のベストエフォート実行であり、`0, 6, 12, 18 UTC` や毎時 `00, 30` 分の集中遅延・ドロップ、および cron 式編集時のバックエンド再登録漏れが起きやすいため、外部サービスを使わずに以下の3層で対策しています。
 
-1. **第1層：3時間おき完全オフピーク cron (`23 2,5,8,11,14,17,20,23 * * *`)**
-   - 世界のバッチが殺到する `0, 6, 12, 18 UTC` と毎時 `00, 30` 分をすべて外し、JST `02:23 / 05:23 / 08:23 / 11:23 / 14:23 / 17:23 / 20:23 / 23:23` の1日8回実行とすることで、万一1回ドロップされても最大6時間間隔に抑えます。
+1. **第1層：12時間おきオフピーク単一値 cron (`23 11 * * *` / `23 23 * * *`)**
+   - 世界のバッチが殺到する `0, 6, 12, 18 UTC` と毎時 `00, 30` 分を外した JST `20:23 / 08:23` の1日2回とし、カンマ記法を避けた単一値2行で定義しています（`on: schedule` の切り分け検証ログ・判定フローは [`docs/schedule-investigation.md`](./schedule-investigation.md) を参照）。
 2. **第2層：ワークフロー変更時の強制再登録 (`disable → enable`)**
    - `update-feed.yml` や `external-test.yml` の変更が `main` へプッシュされた際、`keepalive.yml` が自動で `gh workflow disable` → `gh workflow enable` を実行し、GitHub 内部スケジューラへ新しい cron 式を確実に再登録します。
 3. **第3層：`GITHUB_TOKEN` 例外規定を活かした自己修復 Watchdog (`keepalive.yml`)**
@@ -215,6 +215,7 @@ frontier-ai-rss/
 │  └─ sources.json              # 対象AIラボ・取得元・抽出ルール定義
 ├─ docs/
 │  ├─ architecture.md           # アーキテクチャ設計書（本ファイル）
+│  ├─ schedule-investigation.md # on: schedule 定期実行の不発調査・検証メモ
 │  └─ tech-stack.md             # 技術選定・代替案トレードオフ設計書
 ├─ scripts/
 │  ├─ generate.ts               # フィード・OPML・HTML生成エントリポイント
