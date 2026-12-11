@@ -1,6 +1,6 @@
 # アーキテクチャ設計 (`frontier-ai-rss`)
 
-本ドキュメントでは、`frontier-ai-rss` のシステム構成、データ収集・フォールバック戦略、フィード生成パイプライン、および運用監視ワークフローの設計を説明します。各技術の選定理由と代替案のトレードオフについては [`docs/tech-stack.md`](./tech-stack.md) を参照してください。
+本ドキュメントでは、`frontier-ai-rss` のシステム構成、データ収集・フォールバック戦略、フィード生成パイプライン、および運用監視ワークフローの設計を説明します。各技術の選定理由と代替案のトレードオフについては [`docs/tech-stack.md`](./tech-stack.md)、`on: schedule` の切り分け検証ログは [`docs/schedule-investigation.md`](./schedule-investigation.md) を参照してください。
 
 ---
 
@@ -9,7 +9,7 @@
 動的サーバーや外部データベースを持たず、**生成（GitHub Actions）** と **配信（GitHub Pages）** を静的ファイル（XML / JSON / OPML / HTML）で疎結合につなぐサーバーレス構成を採用しています。
 
 - 生成や検証の途中で障害が起きてもジョブが失敗してデプロイが止まるため、**公開中の前回フィードが壊れたり空になったりしない**（Fail-safe）構造です。
-- GitHub Pages へのデプロイには公式の Artifact 方式（`actions/upload-pages-artifact` + `actions/deploy-pages`）を採用しており、生成物で `main` ブランチの Git 履歴を汚しません。
+- GitHub Pages へのデプロイには公式の Artifact 方式（`actions/upload-pages-artifact` + `actions/deploy-pages`）を採用しており、生成物で `main` ブランチの Git 履歴を汚しません。また `build` ジョブと `deploy` ジョブ（`needs: build`）に分離することで、同一ジョブ内の Artifact メタデータ反映ラグによるデプロイ失敗を防止しています。
 
 ```mermaid
 flowchart TD
@@ -36,12 +36,12 @@ flowchart TD
     end
 
     subgraph Hosting["GitHub Pages (静的CDN配信)"]
-        PAGES["feed(.ja).xml / atom(.ja).xml / feed(.ja).json / feeds(.ja).opml / index.html"]
+        PAGES["feed(.ja).xml / atom(.ja).xml / feed(.ja).json / feeds(.ja).opml / index.html / labs/"]
     end
 
     subgraph Clients["購読クライアント"]
         READER["RSSリーダー / Slack (ETag / 304 Conditional GET)"]
-        BROWSER["Webブラウザ (日英切替 / ラボ別フィルタ)"]
+        BROWSER["Webブラウザ (日英切替 / 日付ジャンプ / ラボ別フィルタ)"]
     end
 
     Triggers --> COLLECT
@@ -103,8 +103,8 @@ flowchart LR
 
 | 排除した依存 | よくある故障パターン | 本プロジェクトの設計 |
 | --- | --- | --- |
-| **CSS クラス名への依存** | Next.js / CSS Modules 等のサイト改修でクラス名（例：`PublicationList` → 難読化ハッシュ `bxgyUW_row`）が変わり、セレクタ待機タイムアウトや0件化で停止する | **CSS クラス名を一切参照せず**、セマンティック要素（`<article>`、`<h2>`〜`<h4>`、`<time>`、`a[href]`）と `sitemap.xml`（`<lastmod>`）のみで抽出。フラッグシップモデル特有のルート直下 URL（`/claude-*` 等）も網羅 |
-| **ヘッドレスブラウザ・トランスパイラ依存** | Playwright / Chromium の毎回インストールでビルドが重くなったり、`tsx` / `ts-node` 等の実行時トランスパイラ依存が Node 更新時に壊れる | SSR HTML と XML を標準 `fetch` + `cheerio` のみで高速解析（`100〜700ms`）。TypeScript も **Node.js 26 標準の Type Stripping（ビルドレス直接実行）** を採用し、本番ランタイム依存を `feed`・`cheerio`・`tailwindcss`（サブ依存0）の3つのみに限定 |
+| **CSS クラス名への依存** | Next.js / CSS Modules 等のサイト改修でクラス名（例：`PublicationList` → 難読化ハッシュ `bxgyUW_row`）が変わり、セレクタ待機タイムアウトや0件化で停止する | **CSS クラス名を一切参照せず**、Anthropic/xAI はセマンティック要素（`<article>`、`<h2>`〜`<h4>`、`<time>`、`a[href]`）と `sitemap.xml`（`<lastmod>`）、Google Workspace Blog は SSR 内蔵の `AF_initDataCallback` 構造化データ＋`a[href*="/blog/"]` フォールバックで抽出。さらに `utm_source`〜`utm_term` のトラッキング引数も自動除去 |
+| **ヘッドレスブラウザ・トランスパイラ依存** | Playwright / Chromium の毎回インストールでビルドが重くなったり、`tsx` / `ts-node` 等の実行時トランスパイラ依存が Node 更新時に壊れる | SSR HTML と XML を標準 `fetch` + `cheerio` のみで高速解析（`100〜700ms`）。TypeScript も **Node.js 26 標準の Type Stripping（ビルドレス直接実行）** を採用し、本番ランタイム依存を `feed`・`cheerio`・`tailwindcss`（サブ依存0）・`@google/genai`（翻訳キー未設定時も英語フォールバックで単独動作）の4パッケージのみに限定 |
 | **公開プロキシ（`rsshub.app` 等）依存** | GitHub Actions のデータセンター IP が Cloudflare に `403` ブロックされたり、共有インスタンスの混雑（`503`）に巻き込まれて単一障害点になる | ジョブ内の `services:` で自分専用コンテナを `127.0.0.1:1200` に一時起動。さらにローカル開発時は Docker 未導入でも自動スキップして動作 |
 | **単一経路・無監視への依存** | 抽出結果が0件になっても気づかず空フィードを配信したり、数ヶ月間エラー放置になる | ① `rsshubFallbackRoute` 自動切り替え → ② 異常減少時のデプロイ中止ガード（前回フィード保護） → ③ `external-test.yml` による障害 Issue 自動起票の3段防御 |
 
@@ -112,7 +112,7 @@ flowchart LR
 
 ## 3. フィード生成パイプラインの内部設計
 
-収集された生アイテムは、以下の4段階を経て静的ファイルへ変換されます。
+収集された生アイテムは、以下の5段階を経て静的ファイルへ変換されます。
 
 ```mermaid
 flowchart LR
@@ -129,7 +129,7 @@ flowchart LR
 
 ### 3.1 APIキー不要のルールベース抽出 (`filter.ts`)
 - **ハード除外**：導入事例（`/business/customer-stories/`、`Customer Solutions` カテゴリ）、IPO・S-1 等の財務発表、人事発表、EOL 告知、週次雑多まとめ（`AWS Weekly Roundup:`）を除外。
-- **重み付けスコアリング**：フロンティアモデル名（`GPT`, `Codex`, `Claude`, `Gemini`, `Genie`, `Grok`, `Amazon Nova`, `Chronos` 等）、機能・API シグナル、安全性・アライメント研究語を加点し、リリース動詞を伴わない一般提携 PR を減点して `minScore` 以上のみを採用します。
+- **重み付けスコアリング**：フロンティアモデル名（`GPT`, `Codex`, `Claude`, `Gemini`, `Genie`, `Grok`, `Amazon Nova`, `Chronos` 等）、機能・API シグナル、安全性・アライメント研究語を加点し、リリース動詞を伴わない一般提携 PR を減点して `minScore` 以上のみを採用します。なお `needsSummaryEnrichment: true`（OGP 要約補完待ちで仮要約が入っている状態）の記事は、仮要約中のラボ名（`Google DeepMind & Gemini` 等）による誤加点を防ぐため本文判定対象から除外しています。
 
 ### 3.2 OGP ローリングキャッシュと自動掃除 (`ogp.ts`)
 - 公式 RSS にアイキャッチ画像や `<description>` が欠けている記事に対し、対象ページの `og:image` / `twitter:image` および `og:description` を取得して補完します。
@@ -139,12 +139,18 @@ flowchart LR
 ### 3.3 差分日本語翻訳 + Web GUI 言語切替 (`translate.ts`, `render-html.ts`)
 - **無料枠 Gemini API 差分翻訳**：`@google/genai` SDK の Interactions API（`gemini-3.5-flash-lite`・`store: false`・Structured JSON Output）を用い、新着または OGP 補完で原文が更新された記事だけを20件単位でバッチ翻訳します。
 - **ローリングキャッシュ＋公開フィードシード**：`.cache/translation-cache.json`（`sourceHash` 付き・60日自動 Prune）に加え、キャッシュ揮発時も公開中の `feeds/*.json` と `feeds/*.ja.json` から翻訳済みデータを自動復元するため重複 API 呼び出しが発生しません。`GEMINI_API_KEY` 未設定時や `429` 発生時は英語原文へ自動フォールバックし、ビルドを止めません。
-- **日英両系統配信と GUI 切替**：英語版（`feed.xml` / `feeds/<lab>.xml`）を後方互換で維持しつつ日本語版（`feed.ja.xml` / `feeds/<lab>.ja.xml`）を同時出力し、Web UI ヘッダの `[日本語 | English]` ボタンで画面表示言語と購読・コピー用 RSS URL をゼロ FOUC で連動切り替えします。
+- **日英両系統配信と GUI 切替**：英語版（`feed.xml` / `feeds/<lab>.xml`）を後方互換で維持しつつ日本語版（`feed.ja.xml` / `feeds/<lab>.ja.xml`、本文 `content_html` には `Original: <英語原題>` を併記）を同時出力し、Web UI ヘッダの `[日本語 | English]` ボタンで画面表示言語と購読・コピー用 RSS URL をゼロ FOUC で連動切り替えします。
 
 ### 3.4 XML / JSON エスケープ分離と決定的出力 (`text.ts`, `render-feeds.ts`)
 - **エスケープ分離**：Atom の `<title type="html">` や RSS の `<description>` はリーダー側で HTML として解釈されるため、`<think>` のようなタグ記法をエスケープしないとタグごと消えてしまいます。一方 JSON Feed の `title` / `summary` はプレーンテキスト仕様のため、XML 用と JSON 用で `Feed` インスタンスを分離生成しています。
 - **制御文字除去**：XML 1.0 で不正となる制御文字（`U+0000`〜`U+001F` の制御コード、`U+007F`〜`U+009F`）および孤立サロゲートをサニタイズし、`validate.ts` と `xmllint --noout` で二重検査します。
 - **決定的ビルド（Deterministic Output）**：フィードの `lastBuildDate` / `updated` を実行時刻ではなく「最新記事の公開日時」に固定しています。記事に変化がなければバイト列が完全一致し、CDN の `ETag` / `304 Not Modified` が有効に機能します。
+
+### 3.5 Web GUI・UX 設計 (`render-html.ts`)
+- **2画面構成**：`/`（全ラボ統合タイムライン）と `/labs/`（CSS `subgrid` を用いたラボ別購読ディレクトリ）を静的に生成し、共通ヘッダから行き来できます。
+- **ゼロ FOUC 日英切替**：`<head>` 内の同期インラインスクリプトで `localStorage`（`frontier-ai-feed-lang`）を読み取って `<html data-feed-lang="ja|en">` を設定し、CSS `:root[data-feed-lang]` ルールで即座に表示言語を分岐します（別タブ間も `storage` イベントで同期）。切り替えに伴い購読 URL・コピー値・OPML ダウンロード対象（`.ja.*` ⇔ 英語版）も一括連動します。
+- **Slack 風の日付ジャンプ UI**：スティッキーな日付見出しピルから単一の `popover="auto"`（CSS Anchor Positioning＋非対応ブラウザ向け `fixed` 座標フォールバック付き）を開き、任意の日付・最新／最古へスムーズスクロールできます。AI ラボ別フィルタの件数表示とも動的に同期します。
+- **JST (`UTC+9`) 日時統一と確認日時表示**：Web UI の日付セクション分割・ヘッダの `確認日時`（実行時点）・`最新記事日時`・各記事カセット上の時刻表記はすべて日本時間の `YYYY/MM/DD HH:mm` に統一しています（一方、XML/JSON フィード本体の `<updated>` は `latestDate` 固定のままにして決定的出力と ETag を維持しています）。
 
 ---
 
@@ -154,10 +160,12 @@ flowchart LR
 
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
-| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11 * * *` / `23 23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、OGP・翻訳キャッシュ復元、日英2言語フィード生成・新着差分 Step Summary 出力、`xmllint` 検証、GitHub Pages デプロイ |
+| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11 * * *` / `23 23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
-| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全21ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメントまたは障害 Issue 自動連携 |
-| [`keepalive.yml`](../.github/workflows/keepalive.yml) | 12時間おき (`43 4,16 * * *`) / ワークフロー変更時 / 手動 | 60日無活動タイマー延長、YAML変更時の `disable → enable` スケジューラ強制再登録、および8時間以上未発火時の `workflow_dispatch` 自動復旧（Watchdog） |
+| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全21ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメント・Step Summary・障害 Issue 自動連携 |
+| [`keepalive.yml`](../.github/workflows/keepalive.yml) | 12時間おき (`43 4,16 * * *`) / ワークフロー変更時 / 手動（※現在 `schedule` 切り分け検証のため一時停止中） | 60日無活動タイマー延長、YAML変更時の `disable → enable` スケジューラ強制再登録、および8時間以上未発火時の `workflow_dispatch` 自動復旧（Watchdog） |
+
+> **検証中の運用ステータス**：現在は [`docs/schedule-investigation.md`](./schedule-investigation.md) に基づき、`on: schedule` 単体の発火挙動を切り分けるため GitHub CLI から `keepalive.yml` のみを一時停止（`disabled_manually`）しています。またフィード生成完了時には [`summary.ts`](../scripts/lib/summary.ts) が公開中 JSON Feed と新着差分比較（末尾30件押し出しによる誤検知ガード付き）および翻訳件数を Actions Job Summary へ出力します。
 
 ### cron スケジュールの混雑・ドロップ回避・自動復旧設計（3層防御）
 
@@ -203,8 +211,8 @@ frontier-ai-rss/
 ├─ .github/
 │  ├─ actions/
 │  │  ├─ ensure-xmllint/        # xmllint導入 (AWSランナー用Ubuntuミラー補完付き)
-│  │  ├─ restore-ogp-cache/     # OGPローリングキャッシュ復元
-│  │  ├─ save-ogp-cache/        # OGPローリングキャッシュ保存
+│  │  ├─ restore-ogp-cache/     # .cache (OGP & 翻訳キャッシュ) ローリング復元
+│  │  ├─ save-ogp-cache/        # .cache (OGP & 翻訳キャッシュ) ローリング保存
 │  │  └─ wait-for-rsshub/       # RSSHubサイドカー起動待機
 │  └─ workflows/
 │     ├─ update-feed.yml        # フィード定期生成 & Pages公開
@@ -227,8 +235,8 @@ frontier-ai-rss/
 │     ├─ http.ts                # 指数バックオフ付きHTTPクライアント
 │     ├─ ogp.ts                 # キャッシュ・Prune付きOGP補完
 │     ├─ parsers.ts             # RSS/Atom・各ラボHTML・Sitemapパーサ
-│     ├─ render-feeds.ts        # XML/JSON分離フィード・OPML生成
-│     ├─ render-html.ts         # ダークモード対応Web一覧ページ生成
+│     ├─ render-feeds.ts        # 日英2言語・XML/JSON分離フィード・OPML生成
+│     ├─ render-html.ts         # 日英切替・日付ジャンプ・JST時刻対応Web UI生成
 │     ├─ rsshub.ts              # セルフホストRSSHubクライアント
 │     ├─ summary.ts             # 前回配信フィードとの新着差分判定 & Actions Step Summary生成
 │     ├─ text.ts                # 制御文字除去・XML/HTMLエスケープ
@@ -240,6 +248,7 @@ frontier-ai-rss/
 │     └─ check-sources.ts       # 外部ソース死活・構造検査スクリプト
 ├─ docker-compose.yml           # ローカル検証用RSSHubコンテナ定義
 ├─ mise.toml                    # Node.js 26 / pnpm バージョン & タスク定義
+├─ pnpm-workspace.yaml          # pnpm ビルドスクリプト許可制御 (`allowBuilds`)
 ├─ tsconfig.json                # Node 26 ネイティブTS実行向け厳格型チェック設定
 └─ package.json
 ```

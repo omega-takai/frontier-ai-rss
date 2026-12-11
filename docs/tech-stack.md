@@ -10,7 +10,7 @@
 長期にわたって無人・自動で動き続ける RSS アグリゲータを構築するため、以下の4原則を選定基準としています。
 
 1. **ゼロランニングコスト・ゼロインフラ保守**：常時稼働サーバー、外部データベース、有料 API キーを一切持たず、GitHub の無料枠のみで完結すること。
-2. **本番ランタイム依存の極小化**：サードパーティ製パッケージの破壊的変更や放置によるビルド停止を防ぐため、標準機能で代替できるものは極力 Node.js / OS 標準機能を使うこと（本番 `dependencies` は `cheerio`・`feed`・純粋JS版 `tailwindcss`（サブ依存0）の3パッケージのみ）。
+2. **本番ランタイム依存の極小化**：サードパーティ製パッケージの破壊的変更や放置によるビルド停止を防ぐため、標準機能で代替できるものは極力 Node.js / OS 標準機能を使うこと（本番 `dependencies` は `cheerio`・`feed`・純粋JS版 `tailwindcss`（サブ依存0）・`@google/genai` の4パッケージのみ）。
 3. **決定論的（Deterministic）かつ Fail-safe であること**：同じ入力に対して常に同一バイト列を出力して CDN の `ETag` / `304 Not Modified` を活かし、障害時は壊れたフィードで上書きせず前回配信を維持すること。
 4. **標準仕様への忠実準拠**：RSS 2.0 / Atom 1.0 / JSON Feed 1.1 / OPML 2.0 およびモダン Web 標準（セマンティック HTML・アクセシビリティ・ダークモード）に準拠すること。
 
@@ -27,18 +27,19 @@ flowchart TB
         NTEST["node:test + xmllint (単体テスト & XML構文検査)"]
     end
 
-    subgraph Runtime["実行ランタイム (本番 dependencies = 3個のみ)"]
+    subgraph Runtime["実行ランタイム (本番 dependencies = 4個のみ)"]
         NODE["Node.js 26 (Native Type Stripping / 標準 fetch)"]
         CHEERIO["cheerio (高速 XML / SSR HTML 解析)"]
         FEED["feed (RSS 2.0 / Atom 1.0 / JSON Feed 生成)"]
         TW["tailwindcss v4 (サブ依存0・インメモリ静的CSS出力)"]
+        GENAI["@google/genai (Gemini 3.5 Flash-Lite 差分翻訳)"]
         RSSHUB["diygod/rsshub (Actions Service Container 補助・冗長系)"]
     end
 
     subgraph Infra["ホスティング & 状態管理 (Serverless / DB-less)"]
         GHA["GitHub Actions (オフピーク定期実行 / 死活監視 / Keepalive)"]
-        CACHE["Actions Rolling Cache (OGP画像キャッシュ 30日Prune)"]
-        GHP["GitHub Pages Artifact Deploy (静的CDN配信 & 新着差分ベースライン)"]
+        CACHE["Actions Rolling Cache (OGP 30日 & 翻訳 60日 Prune)"]
+        GHP["GitHub Pages Artifact Deploy (静的CDN配信 & 新着/翻訳シード)"]
     end
 
     Tooling --> Runtime --> Infra
@@ -51,9 +52,10 @@ flowchart TB
 | **HTTP / HTML・XML 解析** | 標準 **`fetch`** + **`cheerio`** | 指数バックオフ付き取得、セマンティック HTML・Sitemap・RSS/Atom 解析 |
 | **収集フォールバック** | **RSSHub**（Docker Service Container） | 公式 RSS 非提供ページの補完、およびプライマリ取得失敗時の二重系フォールバック |
 | **記事分類・フィルタ** | **決定論的ルールベース分類器** | API キー不要・ミリ秒単位でのフロンティアモデル記事抽出と PR ノイズ除外 |
-| **フィード生成・検証** | **`feed`** + **`xmllint` (`libxml2-utils`)** | XML/JSON 二系統エスケープ分離出力と、C 製 XML パーサによる厳密な整形式検証 |
-| **Web GUI** | **Tailwind CSS v4 (インメモリ静的展開) + Vanilla JS** | サブ依存0の `tailwindcss` コアで `generate.ts` 実行中に必要なクラスだけを静的 `<style>` 出力（ビルド工程なし・FOUCなし） |
-| **CI/CD・配信・状態管理** | **GitHub Actions** + **GitHub Pages** | Artifact 2ジョブ分離デプロイ、OGP ローリングキャッシュ、Step Summary 新着可視化 |
+| **日本語差分翻訳** | **`@google/genai`** (`gemini-3.5-flash-lite`) | 無料枠 Interactions API による新着分のみの日英バッチ翻訳（障害時は英語原文へ自動退避） |
+| **フィード生成・検証** | **`feed`** + **`xmllint` (`libxml2-utils`)** | 日英2言語×XML/JSON 二系統エスケープ分離出力と、C 製 XML パーサによる整形式検証 |
+| **Web GUI** | **Tailwind CSS v4 (静的展開) + Vanilla JS** | サブ依存0の `tailwindcss` で `<style>` 出力し、ゼロ FOUC 日英切替・`popover="auto"` 日付ジャンプ・JST `YYYY/MM/DD HH:mm` 表示を提供 |
+| **CI/CD・配信・状態管理** | **GitHub Actions** + **GitHub Pages** | Artifact 2ジョブ分離デプロイ、OGP・翻訳ローリングキャッシュ、Step Summary 新着・翻訳サマリ可視化 |
 
 ---
 
@@ -125,18 +127,18 @@ flowchart TB
 
 | 選択肢 | 判定 | 評価・トレードオフ |
 | --- | --- | --- |
-| **純粋JS版 `tailwindcss` v4 による `generate.ts` 内インメモリ静的 `<style>` 生成** | **採用** | `tailwindcss` v4 コアは **サブ依存が完全に 0 個** の純粋 JS ライブラリであり、`compile()` API により `node scripts/generate.ts` の中で実際に使われているクラスだけを数ミリ秒で静的 CSS（十数 KB）へ展開して `<head>` にインライン出力できる。**別個の CSS ビルド工程ゼロ・FOUC（チラつき）ゼロ・外部 CDN 依存ゼロ**を同時に満たす |
+| **純粋JS版 `tailwindcss` v4 インメモリ生成 + ネイティブ Web 標準 UI** | **採用** | `tailwindcss` v4 コア（**サブ依存 0 個**）の `compile()` で必要なクラスだけを数ミリ秒で `<style>` インライン出力し、さらに `popover="auto"` ＋ CSS Anchor Positioning による Slack 風日付ジャンプ、`light-dark()` + `:has()` + `subgrid`、`<head>` 内 `data-feed-lang` によるゼロ FOUC 日英切替、および JST（`UTC+9`）`YYYY/MM/DD HH:mm` の日付グループ・確認日時・カセット時刻表示を**ビルド工程ゼロ・外部 CDN ゼロ**で実現 |
 | Tailwind Play CDN (`@tailwindcss/browser@4`) | 不採用 | `npm` 追加すら不要で手軽だが、実態は「訪問者のブラウザ上で毎回約100KBの JS コンパイラを走らせて動的 CSS 注入する試作用スクリプト」であり、初回描画時の FOUC リスクや `cdn.jsdelivr.net` への外部通信依存が生じる |
 | `@tailwindcss/cli` / Vite / PostCSS ビルドパイプライン | 不採用 | ネイティブバイナリ依存や別個の CSS ビルドステップが増え、`node scripts/generate.ts` 単発実行のシンプルさが損なわれる |
 | React / Next.js / Astro 等の SSG フレームワーク | 不採用 | フィード購読ハブ2画面（タイムライン＋ラボ別一覧）に対してフロントエンド用のビルドパイプラインと数十個の npm 依存を抱えるのはオーバーエンジニアリングになる |
 
 ---
 
-### 3.8 状態管理（DB レス設計）：Actions ローリングキャッシュ & 公開 JSON Feed 比較
+### 3.8 状態管理（DB レス設計）：Actions ローリングキャッシュ & 公開 JSON Feed 活用
 
 | 選択肢 | 判定 | 評価・トレードオフ |
 | --- | --- | --- |
-| **OGP = Actions Cache / 新着差分 = 公開中 JSON Feed 直接比較** | **採用** | 外部 DB なしで2種類の状態を最適に扱える。消えても再取得可能な OGP 画像は Actions ローリングキャッシュ（30日自動 Prune）に置き、Actions Summary に出す「新着記事の有無」はデプロイ直前の公開中 `feed.json` / `feeds/*.json` と直接比較することで、キャッシュ揮発（7日制限）の影響を受けず「購読者に届いていた前回配信」との正確な差分を出せる |
+| **OGP・翻訳ハッシュキャッシュ + 公開中 JSON Feed 比較／シード** | **採用** | 外部 DB なしで3種類の状態を最適に扱える。① OGP 画像（`.cache/ogp-cache.json`、30日自動 Prune）と ② 翻訳キャッシュ（`.cache/translation-cache.json`、原文 SHA-256 `sourceHash` 付き・60日自動 Prune）を Actions ローリングキャッシュに保存し、キャッシュ揮発時も公開中の `feeds/*.json` と `feeds/*.ja.json` のペアから翻訳済みデータを自動シードして重複 API 呼び出しを回避。さらに ③ Actions Summary の新着差分判定も公開中 `feed.json` / `feeds/*.json` と直接比較（末尾押し出し誤検知ガード付き）するため、キャッシュ7日失効の影響を受けない |
 | SQLite / JSON 状態ファイルのリポジトリ自動コミット | 不採用 | 実行ごとにコミットが発生して履歴が汚れ、ブランチ保護ルールや署名コミット運用とも相性が悪い |
 | 外部マネージド DB / KV（Upstash, Firestore, S3 等） | 不採用 | アカウント管理・認証情報（Secrets）管理が増え、フォークしてすぐ動かせるポータビリティが損なわれる |
 

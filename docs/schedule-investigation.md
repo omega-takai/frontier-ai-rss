@@ -58,13 +58,13 @@ on:
 
 ```mermaid
 flowchart TD
-    NEXT["次の観測枠 (12/12 土)<br/>08:23 JST: update-feed.yml (ID 446165326)<br/>09:37 JST: external-test.yml (ID 446203104)"] --> Q1{"update-feed.yml が<br/>event: schedule で発火?"}
+    NEXT["次の観測枠 12/12 土 (08:23 JST update-feed / 09:37 JST external-test)"] --> Q1{"update-feed.yml が event schedule で発火するか"}
 
-    Q1 -->|"Yes"| SOLVED_C1["原因確定: C-1 (カンマ記法不発)<br/>→ 単一値2行のまま12時間運用で解決"]
-    Q1 -->|"No"| Q2{"external-test.yml は<br/>event: schedule で発火?"}
+    Q1 -->|"Yes"| SOLVED_C1["原因確定: C-1 カンマ記法不発 (単一値2行の12時間運用で解決)"]
+    Q1 -->|"No"| Q2{"external-test.yml は event schedule で発火するか"}
 
-    Q2 -->|"Yes"| SOLVED_C2["原因確定: C-2 (Workflow ID スタック)<br/>→ ワークフローファイルをリネームして新ID採番"]
-    Q2 -->|"No"| NEXT_C3["原因候補: C-3 (リポジトリ単位の schedule 制約)<br/>→ テスト用最小新規ワークフロー等で確認 / Watchdog 検討"]
+    Q2 -->|"Yes"| SOLVED_C2["原因確定: C-2 Workflow ID スタック (リネームして新ID採番)"]
+    Q2 -->|"No"| NEXT_C3["原因候補: C-3 リポジトリ単位の制約 (最小新規ワークフロー確認 / Watchdog検討)"]
 ```
 
 ### 確認コマンド（次回観測時）
