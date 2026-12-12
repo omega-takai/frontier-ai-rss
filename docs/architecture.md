@@ -160,10 +160,11 @@ flowchart LR
 
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
-| [`update-feed.yml`](../.github/workflows/update-feed.yml) | 12時間おき (`23 11 * * *` / `23 23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ |
+| [`publish-feeds.yml`](../.github/workflows/publish-feeds.yml) | 12時間おき (`23 11 * * *` / `23 23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
 | [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全21ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメント・Step Summary・障害 Issue 自動連携 |
 | [`keepalive.yml`](../.github/workflows/keepalive.yml) | 12時間おき (`43 4,16 * * *`) / ワークフロー変更時 / 手動（※現在 `schedule` 切り分け検証のため一時停止中） | 60日無活動タイマー延長、YAML変更時の `disable → enable` スケジューラ強制再登録、および8時間以上未発火時の `workflow_dispatch` 自動復旧（Watchdog） |
+| [`schedule-probe.yml`](../.github/workflows/schedule-probe.yml) | 3時間おき単一値オフピーク (`41 1/4/7/10/13/16/19/22 * * *`) / 手動（※検証用） | 最小権限・`echo` のみで `on: schedule` の発火有無と遅延時間を観測するための切り分け専用ワークフロー |
 
 > **検証中の運用ステータス**：現在は [`docs/schedule-investigation.md`](./schedule-investigation.md) に基づき、`on: schedule` 単体の発火挙動を切り分けるため GitHub CLI から `keepalive.yml` のみを一時停止（`disabled_manually`）しています。またフィード生成完了時には [`summary.ts`](../scripts/lib/summary.ts) が公開中 JSON Feed と新着差分比較（末尾30件押し出しによる誤検知ガード付き）および翻訳件数を Actions Job Summary へ出力します。
 
@@ -174,9 +175,9 @@ GitHub Actions の `on: schedule` は共有キュー上のベストエフォー�
 1. **第1層：12時間おきオフピーク単一値 cron (`23 11 * * *` / `23 23 * * *`)**
    - 世界のバッチが殺到する `0, 6, 12, 18 UTC` と毎時 `00, 30` 分を外した JST `20:23 / 08:23` の1日2回とし、カンマ記法を避けた単一値2行で定義しています（`on: schedule` の切り分け検証ログ・判定フローは [`docs/schedule-investigation.md`](./schedule-investigation.md) を参照）。
 2. **第2層：ワークフロー変更時の強制再登録 (`disable → enable`)**
-   - `update-feed.yml` や `external-test.yml` の変更が `main` へプッシュされた際、`keepalive.yml` が自動で `gh workflow disable` → `gh workflow enable` を実行し、GitHub 内部スケジューラへ新しい cron 式を確実に再登録します。
+   - `publish-feeds.yml` や `external-test.yml` の変更が `main` へプッシュされた際、`keepalive.yml` が自動で `gh workflow disable` → `gh workflow enable` を実行し、GitHub 内部スケジューラへ新しい cron 式を確実に再登録します。
 3. **第3層：`GITHUB_TOKEN` 例外規定を活かした自己修復 Watchdog (`keepalive.yml`)**
-   - `keepalive.yml` が別系統のオフピーク（`43 4,16 * * *` ＝ `13:43 / 01:43 JST`）で `update-feed.yml` の最終実行時刻を監視し、**8時間以上未発火**の場合は自動で `disable → enable` 再登録 ＋ `gh workflow run update-feed.yml --ref main`（`GITHUB_TOKEN` でも許可される `workflow_dispatch` 例外）を発火して即時復旧します。
+   - `keepalive.yml` が別系統のオフピーク（`43 4,16 * * *` ＝ `13:43 / 01:43 JST`）で `publish-feeds.yml` の最終実行時刻を監視し、**8時間以上未発火**の場合は自動で `disable → enable` 再登録 ＋ `gh workflow run publish-feeds.yml --ref main`（`GITHUB_TOKEN` でも許可される `workflow_dispatch` 例外）を発火して即時復旧します。
 
 ### 外部ソース死活監視のセルフヒーリング動作 (`external-test.yml`)
 
@@ -215,10 +216,11 @@ frontier-ai-rss/
 │  │  ├─ save-ogp-cache/        # .cache (OGP & 翻訳キャッシュ) ローリング保存
 │  │  └─ wait-for-rsshub/       # RSSHubサイドカー起動待機
 │  └─ workflows/
-│     ├─ update-feed.yml        # フィード定期生成 & Pages公開
+│     ├─ publish-feeds.yml      # フィード定期生成 & Pages公開 (旧 update-feed.yml)
 │     ├─ ci.yml                 # 内部ユニットテスト
 │     ├─ external-test.yml      # 外部ソース死活監視 & Issue/PR通知
-│     └─ keepalive.yml          # 60日無活動停止の自動防止
+│     ├─ keepalive.yml          # 60日無活動停止の自動防止
+│     └─ schedule-probe.yml     # on: schedule 切り分け検証用 (echo のみ)
 ├─ data/
 │  └─ sources.json              # 対象AIラボ・取得元・抽出ルール定義
 ├─ docs/

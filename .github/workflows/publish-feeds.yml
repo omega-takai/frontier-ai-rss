@@ -14,7 +14,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'mise.toml'
-      - '.github/workflows/update-feed.yml'
+      - '.github/workflows/publish-feeds.yml'
       - '.github/actions/**'
 
 permissions:

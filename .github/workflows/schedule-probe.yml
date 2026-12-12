@@ -1,0 +1,40 @@
+name: Schedule Trigger Probe
+
+on:
+  schedule:
+    # 単一値のみ・カンマなし・*/N なし・UTC 0/6/12/18 と 00/30 分を回避した3時間おきオフピーク検証枠
+    - cron: '41 1 * * *'  # 10:41 JST (01:41 UTC)
+    - cron: '41 4 * * *'  # 13:41 JST (04:41 UTC)
+    - cron: '41 7 * * *'  # 16:41 JST (07:41 UTC)
+    - cron: '41 10 * * *' # 19:41 JST (10:41 UTC)
+    - cron: '41 13 * * *' # 22:41 JST (13:41 UTC)
+    - cron: '41 16 * * *' # 01:41 JST (16:41 UTC)
+    - cron: '41 19 * * *' # 04:41 JST (19:41 UTC)
+    - cron: '41 22 * * *' # 07:41 JST (22:41 UTC)
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Echo schedule trigger timestamp
+        run: |
+          UTC_NOW="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          JST_NOW="$(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M:%S JST')"
+          echo "Schedule probe triggered!"
+          echo "  event_name : ${{ github.event_name }}"
+          echo "  schedule   : ${{ github.event.schedule }}"
+          echo "  run_id     : ${{ github.run_id }}"
+          echo "  utc_time   : ${UTC_NOW}"
+          echo "  jst_time   : ${JST_NOW}"
+          {
+            echo "## ⏱️ Schedule Trigger Probe"
+            echo ""
+            echo "- Event: \`${{ github.event_name }}\`"
+            echo "- Cron: \`${{ github.event.schedule }}\`"
+            echo "- Run ID: \`${{ github.run_id }}\`"
+            echo "- UTC: \`${UTC_NOW}\`"
+            echo "- JST: \`${JST_NOW}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
