@@ -915,21 +915,21 @@ export async function buildLabsHtml({
         .join('');
 
       return `
-      <article class="row-span-5 grid grid-rows-subgrid gap-y-3 rounded-xl border border-line border-t-3 border-t-(--lab-accent) bg-surface p-5" style="--lab-accent: ${esc(lab.badgeColor)}">
-        <div class="flex items-center gap-2">
+      <article class="row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-3 overflow-hidden rounded-xl border border-line border-t-3 border-t-(--lab-accent) bg-surface p-5" style="--lab-accent: ${esc(lab.badgeColor)}">
+        <div class="flex min-w-0 items-center gap-2">
           <span class="size-2.5 shrink-0 rounded-full bg-(--lab-accent)" aria-hidden="true"></span>
-          <h3 class="min-w-0 text-base font-bold">${esc(lab.name)}</h3>
-          <span class="ms-auto rounded-full bg-surface-muted px-2 py-0.5 text-xs font-bold text-ink-muted">${items.length}件</span>
+          <h3 class="min-w-0 truncate text-base font-bold">${esc(lab.name)}</h3>
+          <span class="ms-auto shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-bold text-ink-muted">${items.length}件</span>
         </div>
-        <p class="text-sm text-ink-muted">${esc(lab.tagline)}</p>
-        <div class="flex items-center justify-between text-xs text-ink-muted">
-          <span>最新記事: <time class="font-mono"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
-          <a class="font-semibold text-brand underline-offset-3 hover:underline" href="${esc(lab.homepage)}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
+        <p class="min-w-0 text-sm text-ink-muted">${esc(lab.tagline)}</p>
+        <div class="flex min-w-0 items-center justify-between gap-2 text-xs text-ink-muted">
+          <span class="min-w-0 truncate">最新記事: <time class="font-mono"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
+          <a class="shrink-0 font-semibold text-brand underline-offset-3 hover:underline" href="${esc(lab.homepage)}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
         </div>
-        <ul class="flex flex-col gap-1.5 border-t border-line pt-2.5 text-xs" aria-label="${esc(lab.name)}の最新記事">
+        <ul class="flex min-w-0 flex-col gap-1.5 border-t border-line pt-2.5 text-xs" aria-label="${esc(lab.name)}の最新記事">
           ${previewItemsHtml}
         </ul>
-        <div class="flex flex-wrap gap-1.5">
+        <div class="flex min-w-0 flex-wrap gap-1.5">
           <a class="${LAB_BTN_OUTLINE}" href="../feeds/${esc(lab.id)}.ja.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.xml" data-href-en="../feeds/${esc(lab.id)}.xml">RSS 2.0</a>
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-en="../feeds/${esc(lab.id)}.atom.xml">Atom</a>
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.json" data-href-ja="../feeds/${esc(lab.id)}.ja.json" data-href-en="../feeds/${esc(lab.id)}.json">JSON</a>
