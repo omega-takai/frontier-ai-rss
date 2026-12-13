@@ -293,6 +293,7 @@ async function renderShell({
         langInputs.forEach(function (el) {
           var nextVal = el.getAttribute(lang === 'ja' ? 'data-value-ja' : 'data-value-en');
           if (nextVal) el.value = nextVal;
+          el.scrollLeft = el.scrollWidth;
         });
         langCopyButtons.forEach(function (el) {
           var nextCopy = el.getAttribute(lang === 'ja' ? 'data-copy-ja' : 'data-copy-en');
@@ -822,7 +823,7 @@ export async function buildIndexHtml({
 
       <div class="flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-surface p-3.5 sm:px-4">
         <input
-          class="min-w-0 flex-1 basis-70 rounded-lg border border-line bg-surface-muted px-3 py-2 font-mono text-sm text-ink"
+          class="min-w-0 flex-1 basis-70 rounded-lg border border-line bg-surface-muted px-3 py-2 text-right font-mono text-sm text-ink"
           type="text"
           readonly
           aria-label="統合RSSフィードURL"
@@ -967,7 +968,7 @@ export async function buildLabsHtml({
                 <span class="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-muted">${typeLabel}</span>
                 <span class="min-w-0 font-medium text-ink">${esc(src.label)}</span>
               </div>
-              <a class="min-w-0 truncate font-mono text-ink-muted underline-offset-3 hover:text-brand hover:underline" href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(sourceUrl)} ↗</a>
+              <a class="min-w-0 truncate text-right font-mono text-ink-muted underline-offset-3 [direction:rtl] hover:text-brand hover:underline" href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer"><bdi>${esc(sourceUrl)} ↗</bdi></a>
             </li>`;
         })
         .join('');
