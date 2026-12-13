@@ -6,7 +6,8 @@ import { compile } from 'tailwindcss';
 import { shortLabLabel } from './render-feeds.ts';
 import type { FeedItem, LabConfig, SiteConfig } from './types.ts';
 
-type HtmlLabInfo = Pick<LabConfig, 'id' | 'name' | 'tagline' | 'homepage' | 'badgeColor'>;
+type HtmlLabInfo = Pick<LabConfig, 'id' | 'name' | 'tagline' | 'homepage' | 'badgeColor'> &
+  Partial<Pick<LabConfig, 'sources'>>;
 type HtmlSiteInfo = Pick<SiteConfig, 'title' | 'description'>;
 
 interface RenderShellParams {
@@ -950,6 +951,41 @@ export async function buildLabsHtml({
         <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
       </div>`;
 
+  const totalSourcesCount = labs.reduce((sum, lab) => sum + (lab.sources?.length ?? 0), 0);
+
+  const sourcesDirectoryHtml = labs
+    .map((lab) => {
+      const labSources = lab.sources ?? [];
+      const rowsHtml = labSources
+        .map((src) => {
+          const typeLabel =
+            src.type === 'rss' ? 'RSS' : src.type === 'rsshub' ? 'RSSHub' : 'HTML';
+          const sourceUrl = src.url;
+          return `
+            <li class="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-xs">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-muted">${typeLabel}</span>
+                <span class="min-w-0 font-medium text-ink">${esc(src.label)}</span>
+              </div>
+              <a class="min-w-0 truncate font-mono text-ink-muted underline-offset-3 hover:text-brand hover:underline" href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(sourceUrl)} ↗</a>
+            </li>`;
+        })
+        .join('');
+
+      return `
+        <div class="min-w-0 rounded-xl border border-line bg-surface p-4" style="--lab-accent: ${esc(lab.badgeColor)}">
+          <div class="mb-2 flex min-w-0 items-center gap-2">
+            <span class="size-2.5 shrink-0 rounded-full bg-(--lab-accent)" aria-hidden="true"></span>
+            <h3 class="min-w-0 truncate text-sm font-bold">${esc(lab.name)}</h3>
+            <span class="ms-auto shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-xs font-bold text-ink-muted">${labSources.length}ソース</span>
+          </div>
+          <ul class="divide-y divide-line">
+            ${rowsHtml}
+          </ul>
+        </div>`;
+    })
+    .join('\n');
+
   const mainHtml = `
       <section class="pt-7" aria-labelledby="labs-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
@@ -957,6 +993,15 @@ export async function buildLabsHtml({
         </div>
         <div class="lab-grid grid grid-cols-[repeat(auto-fit,minmax(290px,1fr))] gap-4">
           ${labCardsHtml}
+        </div>
+      </section>
+      <section class="mt-10 border-t border-line pt-8" aria-labelledby="sources-heading">
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-xl font-bold" id="sources-heading">収集元データソース一覧 (${totalSourcesCount}ソース)</h2>
+          <p class="text-xs text-ink-muted">各AIラボの公式RSS・ブログ・リリースノートから並列収集して統合しています。</p>
+        </div>
+        <div class="flex flex-col gap-3">
+          ${sourcesDirectoryHtml}
         </div>
       </section>`;
 
