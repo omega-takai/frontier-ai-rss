@@ -20,6 +20,7 @@
 | **12/11 11:45 〜 23:08 JST（Step 1）** | `update-feed.yml` (ID `446165326`)<br>`- cron: '23 2,5,8,11,14,17,20,23 * * *'`<br>＋ `disable → enable` 再登録 ＋ `keepalive.yml` 停止 | 3枠 | **0枠発火**（0%） | ・`14:23 JST`（8時間半超）・`17:23 JST`（5時間半超）・`20:23 JST`（2時間半超）の3枠とも未発火<br>・カンマ記法移行後は通算 **0/5 発火**（※途中で `14:26` や `22:59` 等に push / 再登録が発生） |
 | **12/11 23:08 〜 12/12 15:13 JST（Step 2・確定）** | ・`update-feed.yml` (ID `446165326`)：カンマなし単一値2行 (`23 11 * * *` / `23 23 * * *`) へ変更・再登録済み<br>・`external-test.yml` (別 ID `446203104`)：作成以来未変更の単一値 `'37 0 * * 6'` | 2枠 | **0枠発火**（0%） | ・`update-feed.yml` `08:23 JST` 枠：15:13 JST 時点で未発火（**+6時間50分経過**）<br>・`external-test.yml` `09:37 JST` 枠：15:13 JST 時点で未発火（**+5時間36分経過**）<br>・過去最大遅延実績（+5時間01分）を超過しても2枠とも未発火（最終 `schedule` 発火から約51時間連続0回）<br>・対照確認：`yamadashy/tech-blog-rss-feed` は同日 `08:00` / `09:26` / `10:12` / `12:09` / `14:07 JST` で正常発火しており GitHub 全体障害ではない<br>※なお `10:47 JST` に `docs/` のみ push あり（ワークフロー定義は非変更） |
 | **12/12 15:28 〜 12/13 10:56 JST（Step 3・結果）** | ・`publish-feeds.yml`（旧 `update-feed.yml` をリネームし新 ID `450790801`）：単一値2行 (`20:23` / `08:23 JST`)<br>・`schedule-probe.yml`（新規・`echo` のみ・ID `450790803`）：単一値8行（`16:41` / `19:41` / `22:41` / `01:41` / `04:41` / `07:41` / `10:41` / `13:41 JST`）<br>・`external-test.yml`（ID `446203104`・無変更）<br>・新リポジトリ `schedule-probe-sandbox`（public・SHA-1・同 probe を配置） | 約18枠 | **2枠発火** | ・`external-test.yml`：12/12 `09:37 JST` 枠 → 12/13 `00:04:15 JST` に発火（**約 +14時間27分遅延**）<br>・`schedule-probe.yml`：12/12 `16:41 JST` 枠（`41 7 * * *`）→ 12/13 `08:21:37 JST` に発火（**約 +15時間40分遅延**、Run `#49039660252`）。他の7枠（`19:41`〜`07:41`）は未発火<br>・`publish-feeds.yml`：`20:23` / `08:23 JST` 枠とも未発火<br>・`schedule-probe-sandbox`：作成（12/12 23:04）から約12時間で実行 0 件<br>・12/12 17:05 JST に Renovate のマージ push（`5363358`）あり。以降の push はなし |
+| **12/13 11:30 〜 21:02 JST（Step 4・Cloudflare 移行＆最終確認）** | ・Cloudflare Worker `frontier-ai-rss-schedule-trigger`（`workers/schedule-trigger/`、案A: `07:37 / 12:47 JST`）をデプロイ<br>・並行して `frontier-ai-rss` と `schedule-probe-sandbox`（SHA-1）の `on: schedule` を観測 | Cloudflare 1枠＋schedule複数枠 | **Cloudflare 1/1 成功 (+29秒)** | ・Cloudflare Cron（`12:47 JST` 枠）：Run `#49063314023` が **`12:47:29 JST` に `workflow_dispatch` で起動・成功（遅延わずか +29秒）**<br>・一方、`frontier-ai-rss` の `schedule-probe.yml`（`11:20` / `14:22` / `15:38` / `17:09` / `18:46 JST`）および SHA-1 の `schedule-probe-sandbox`（`15:37` / `17:11` / `18:47 JST`）の**両方**で同じ数時間単位の遅延が発生<br>・これにより SHA-256 固有ではなく、GitHub Actions の `on: schedule` キュー自体が新規・低アクティビティ環境に対して大幅遅延を起こす挙動と確定 |
 
 ---
 
@@ -52,10 +53,10 @@
 - 移行手順：Worker を追加してデプロイ → 並行稼働で連続成功を確認 → `publish-feeds.yml` の `on.schedule`、`schedule-probe.yml`、`keepalive.yml` を整理（`on.schedule` を廃止すれば 60 日無活動停止の対象外になる）。
 - ロールバック：Worker 側の Cron を止め、`publish-feeds.yml` の `on.schedule` を戻すか、手動 `workflow_dispatch` で配信を維持する。
 
-### 今後の確認項目
+### 今後の確認項目（すべて完了）
 1. **【完了】** `schedule` の発火有無と遅延幅の観測（本ドキュメント第2・3章）。
-2. **【未了・任意】** 新リポジトリ `schedule-probe-sandbox` の発火有無（リポジトリ固有か環境側かの切り分け）。移行判断には影響しない。
-3. **【次の作業】** Cloudflare Worker の実装・デプロイ・並行稼働での検証、および Fine-grained PAT と Cloudflare Secrets の設定。
+2. **【完了】** 新リポジトリ `schedule-probe-sandbox`（SHA-1）でも同一の大幅遅延を確認し、SHA-256 固有問題ではないことを切り分け完了（検証用リポジトリは削除）。
+3. **【完了】** Cloudflare Worker（`workers/schedule-trigger/`）のデプロイ・`12:47 JST` 初回発火成功（+29秒）を確認し、`publish-feeds.yml` の `on.schedule` および `schedule-probe.yml` / `keepalive.yml` を整理済み。
 
 ---
 

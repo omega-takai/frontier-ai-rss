@@ -160,24 +160,20 @@ flowchart LR
 
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
-| [`publish-feeds.yml`](../.github/workflows/publish-feeds.yml) | 12時間おき (`23 11 * * *` / `23 23 * * *`) / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ |
+| [`publish-feeds.yml`](../.github/workflows/publish-feeds.yml) | `workflow_dispatch`（Cloudflare Workers Cron: `07:37 / 12:47 JST`） / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
 | [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全21ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメント・Step Summary・障害 Issue 自動連携 |
-| [`keepalive.yml`](../.github/workflows/keepalive.yml) | 12時間おき (`43 4,16 * * *`) / ワークフロー変更時 / 手動（※現在 `schedule` 切り分け検証のため一時停止中） | 60日無活動タイマー延長、YAML変更時の `disable → enable` スケジューラ強制再登録、および8時間以上未発火時の `workflow_dispatch` 自動復旧（Watchdog） |
-| [`schedule-probe.yml`](../.github/workflows/schedule-probe.yml) | 3時間おき単一値オフピーク (`41 1/4/7/10/13/16/19/22 * * *`) / 手動（※検証用） | 最小権限・`echo` のみで `on: schedule` の発火有無と遅延時間を観測するための切り分け専用ワークフロー |
 
-> **検証中の運用ステータス**：現在は [`docs/schedule-investigation.md`](./schedule-investigation.md) に基づき、`on: schedule` 単体の発火挙動を切り分けるため GitHub CLI から `keepalive.yml` のみを一時停止（`disabled_manually`）しています。またフィード生成完了時には [`summary.ts`](../scripts/lib/summary.ts) が公開中 JSON Feed と新着差分比較（末尾30件押し出しによる誤検知ガード付き）および翻訳件数を Actions Job Summary へ出力します。
+> **定期実行の外部化**：GitHub Actions の `on: schedule` は本環境で数時間〜十数時間の大幅遅延・間引きが発生したため（詳細は [`docs/schedule-investigation.md`](./schedule-investigation.md)）、本番の定期起動は [`workers/schedule-trigger/`](../workers/schedule-trigger) の Cloudflare Workers Cron Triggers から `workflow_dispatch` API を呼ぶ構成へ移行しました。これにより `publish-feeds.yml` から `on.schedule` を廃止でき、60日無活動による自動停止の対象外となっています。またフィード生成完了時には [`summary.ts`](../scripts/lib/summary.ts) が公開中 JSON Feed と新着差分比較（末尾30件押し出しによる誤検知ガード付き）および翻訳件数を Actions Job Summary へ出力します。
 
-### cron スケジュールの混雑・ドロップ回避・自動復旧設計（3層防御）
+### 外部 Cron スケジューラ設計（Cloudflare Workers → `workflow_dispatch`）
 
-GitHub Actions の `on: schedule` は共有キュー上のベストエフォート実行であり、`0, 6, 12, 18 UTC` や毎時 `00, 30` 分の集中遅延・ドロップ、および cron 式編集時のバックエンド再登録漏れが起きやすいため、外部サービスを使わずに以下の3層で対策しています。
-
-1. **第1層：12時間おきオフピーク単一値 cron (`23 11 * * *` / `23 23 * * *`)**
-   - 世界のバッチが殺到する `0, 6, 12, 18 UTC` と毎時 `00, 30` 分を外した JST `20:23 / 08:23` の1日2回とし、カンマ記法を避けた単一値2行で定義しています（`on: schedule` の切り分け検証ログ・判定フローは [`docs/schedule-investigation.md`](./schedule-investigation.md) を参照）。
-2. **第2層：ワークフロー変更時の強制再登録 (`disable → enable`)**
-   - `publish-feeds.yml` や `external-test.yml` の変更が `main` へプッシュされた際、`keepalive.yml` が自動で `gh workflow disable` → `gh workflow enable` を実行し、GitHub 内部スケジューラへ新しい cron 式を確実に再登録します。
-3. **第3層：`GITHUB_TOKEN` 例外規定を活かした自己修復 Watchdog (`keepalive.yml`)**
-   - `keepalive.yml` が別系統のオフピーク（`43 4,16 * * *` ＝ `13:43 / 01:43 JST`）で `publish-feeds.yml` の最終実行時刻を監視し、**8時間以上未発火**の場合は自動で `disable → enable` 再登録 ＋ `gh workflow run publish-feeds.yml --ref main`（`GITHUB_TOKEN` でも許可される `workflow_dispatch` 例外）を発火して即時復旧します。
+1. **米国 AI ラボの発表時間帯に合わせた1日2回実行 (`07:37 / 12:47 JST`)**
+   - [`workers/schedule-trigger/cloudflare.config.ts`](../workers/schedule-trigger/cloudflare.config.ts) にて UTC `37 22 * * *`（`07:37 JST`）と `47 3 * * *`（`12:47 JST`）の Cron Trigger を定義し、GitHub REST API の `workflow_dispatch` を起動します（実測遅延: +29秒）。
+2. **最小権限の認証 (`GITHUB_TOKEN`)**
+   - 対象リポジトリを `omega-takai/frontier-ai-rss` のみに限定し、`Actions: Read and write` 権限のみを付与した Fine-grained PAT を Cloudflare Worker の `secret_text` として登録しています。
+3. **60日無活動停止の回避**
+   - `publish-feeds.yml` は `on.schedule` を持たず `workflow_dispatch` で起動されるため、GitHub Actions の 60 日無活動によるスケジュール自動停止の影響を受けません。
 
 ### 外部ソース死活監視のセルフヒーリング動作 (`external-test.yml`)
 
@@ -216,11 +212,11 @@ frontier-ai-rss/
 │  │  ├─ save-ogp-cache/        # .cache (OGP & 翻訳キャッシュ) ローリング保存
 │  │  └─ wait-for-rsshub/       # RSSHubサイドカー起動待機
 │  └─ workflows/
-│     ├─ publish-feeds.yml      # フィード定期生成 & Pages公開 (旧 update-feed.yml)
+│     ├─ publish-feeds.yml      # フィード生成 & Pages公開 (Cloudflare Cron -> workflow_dispatch)
 │     ├─ ci.yml                 # 内部ユニットテスト
-│     ├─ external-test.yml      # 外部ソース死活監視 & Issue/PR通知
-│     ├─ keepalive.yml          # 60日無活動停止の自動防止
-│     └─ schedule-probe.yml     # on: schedule 切り分け検証用 (echo のみ)
+│     └─ external-test.yml      # 外部ソース死活監視 & Issue/PR通知
+├─ workers/
+│  └─ schedule-trigger/         # Cloudflare Workers Cron Trigger (cf CLI 管理)
 ├─ data/
 │  └─ sources.json              # 対象AIラボ・取得元・抽出ルール定義
 ├─ docs/

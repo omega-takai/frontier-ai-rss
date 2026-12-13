@@ -1,10 +1,7 @@
 name: Update Frontier AI RSS Feeds (Pages Artifact)
 
 on:
-  schedule:
-    # 12時間おき・オフピーク実行（0/6/12/18 UTC と 00/30 分を回避し、カンマ区切り記法を使わず単一値2行で定義）
-    - cron: '23 11 * * *' # 20:23 JST (11:23 UTC)
-    - cron: '23 23 * * *' # 08:23 JST (23:23 UTC)
+  # 定期実行は Cloudflare Workers Cron (workers/schedule-trigger) から workflow_dispatch で起動する
   workflow_dispatch: {}
   push:
     branches: [main]
