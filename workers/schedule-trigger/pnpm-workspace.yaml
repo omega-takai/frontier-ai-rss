@@ -1,0 +1,7 @@
+packages:
+  - "."
+
+# esbuild / workerd のビルドスクリプトを許可（Worker のビルド・ローカル実行に必要）
+allowBuilds:
+  esbuild: true
+  workerd: true

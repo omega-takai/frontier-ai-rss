@@ -1,0 +1,19 @@
+{
+  "name": "frontier-ai-rss-schedule-trigger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Cron Trigger that dispatches publish-feeds.yml via workflow_dispatch.",
+  "scripts": {
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "deploy:dry-run": "cf deploy --dry-run",
+    "typecheck": "cf workers types && tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "cf": "^1.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.0.0"
+  }
+}
