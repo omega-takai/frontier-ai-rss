@@ -8,6 +8,7 @@ on:
     paths:
       - 'scripts/**'
       - 'data/**'
+      - 'assets/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'mise.toml'

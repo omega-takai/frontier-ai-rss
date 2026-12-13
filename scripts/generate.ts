@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -345,6 +345,7 @@ async function main(): Promise<void> {
     writeFile(join(outDir, 'feeds.ja.opml'), opmlJa, 'utf8'),
     writeFile(join(outDir, 'index.html'), indexHtml, 'utf8'),
     writeFile(join(labsPageDir, 'index.html'), labsHtml, 'utf8'),
+    copyFile(join(ROOT_DIR, 'assets', 'og-image.png'), join(outDir, 'og-image.png')).catch(() => {}),
   ]);
 
   const diffResult = detectNewItems({

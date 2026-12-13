@@ -219,6 +219,8 @@ async function renderShell({
   mainHtml,
 }: RenderShellParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
+  const canonicalUrl = activePage === 'all' ? `${base}/` : `${base}/labs/`;
+  const ogImageUrl = `${base}/og-image.png`;
 
   const autodiscoveryLinks = [
     `<link rel="alternate" type="application/rss+xml" hreflang="ja" title="${esc(siteConfig.title)} — 日本語 (RSS 2.0)" href="${esc(`${base}/feed.ja.xml`)}">`,
@@ -634,6 +636,22 @@ async function renderShell({
   <script>try{var l=localStorage.getItem('frontier-ai-feed-lang');if(l==='en'||l==='ja')document.documentElement.setAttribute('data-feed-lang',l);}catch(e){}</script>
   <title>${esc(pageTitle)}</title>
   <meta name="description" content="${esc(siteConfig.description)}">
+  <link rel="canonical" href="${esc(canonicalUrl)}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="${esc(siteConfig.title)}">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:title" content="${esc(pageTitle)}">
+  <meta property="og:description" content="${esc(siteConfig.description)}">
+  <meta property="og:url" content="${esc(canonicalUrl)}">
+  <meta property="og:image" content="${esc(ogImageUrl)}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="${esc(siteConfig.title)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${esc(pageTitle)}">
+  <meta name="twitter:description" content="${esc(siteConfig.description)}">
+  <meta name="twitter:image" content="${esc(ogImageUrl)}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e85d1f'/%3E%3Ccircle cx='10' cy='22' r='3' fill='white'/%3E%3Cpath d='M7 13a12 12 0 0 1 12 12M7 7a18 18 0 0 1 18 18' stroke='white' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
   ${autodiscoveryLinks}
   <style>${compiledCss}</style>

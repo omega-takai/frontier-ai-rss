@@ -940,6 +940,8 @@ test('Gemini translator caches translations by content hash, fails open without 
       latestDate: changedItem.publishedAt,
     });
     assert.ok(html.includes('<html lang="ja" data-feed-lang="ja">'));
+    assert.ok(html.includes('property="og:image" content="https://omega-takai.github.io/frontier-ai-rss/og-image.png"'));
+    assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
     assert.ok(html.includes('data-lang-switch="ja"'));
     assert.ok(html.includes('data-lang-switch="en"'));
     assert.ok(html.includes('data-href-ja="feed.ja.xml"'));
