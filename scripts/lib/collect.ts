@@ -3,6 +3,7 @@ import {
   parseAnthropicHtml,
   parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
+  parseMetaAiBlogHtml,
   parseSitemapDates,
   parseXaiNewsHtml,
   parseXaiReleaseNotesHtml,
@@ -178,6 +179,21 @@ async function collectPrimaryItems(
       ]);
       const sitemapDates = parseSitemapDates(sitemapXml);
       return parseGoogleWorkspaceBlogHtml(html, {
+        baseUrl: source.url,
+        sitemapDates,
+        lab,
+      });
+    }
+
+    case 'meta-ai-blog-html': {
+      const [html, sitemapXml] = await Promise.all([
+        fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
+        source.sitemapUrl
+          ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
+          : Promise.resolve(''),
+      ]);
+      const sitemapDates = parseSitemapDates(sitemapXml);
+      return parseMetaAiBlogHtml(html, {
         baseUrl: source.url,
         sitemapDates,
         lab,

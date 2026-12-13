@@ -1,11 +1,12 @@
 {
   "site": {
     "title": "Frontier AI Models Feed",
-    "description": "主要フロンティアAIラボ（OpenAI・Anthropic・Google DeepMind / Gemini・xAI・Amazon）の新モデル発表・技術リリース・最先端研究を自動収集するRSSフィード",
+    "description": "主要フロンティアAIラボ（OpenAI・Anthropic・Google DeepMind / Gemini・xAI・Amazon・Meta AI・Mistral AI）の新モデル発表・技術リリース・最先端研究を自動収集するRSSフィード",
     "language": "ja",
     "defaultBaseUrl": "https://omega-takai.github.io/frontier-ai-rss",
-    "maxItemsCombined": 50,
-    "maxItemsPerLab": 30
+    "maxItemsCombined": 60,
+    "maxItemsPerLab": 30,
+    "maxItemsPerLabCombined": 12
   },
   "filter": {
     "minScore": 2,
@@ -33,7 +34,9 @@
       "claude", "opus", "sonnet", "haiku", "fable", "mythos", "mcp",
       "gemini", "gemma", "genie", "alphagenome", "alphaproof", "alphafold", "weathernext", "lyria", "veo", "imagen", "synthid", "antigravity", "nano banana",
       "grok build", "grok bot", "grok voice", "grok", "aurora", "colossus",
-      "amazon nova", "nova", "chronos", "amazon titan", "trainium"
+      "amazon nova", "nova", "chronos", "amazon titan", "trainium",
+      "llama", "muse", "sam 2", "sam 3", "dino", "fair",
+      "mistral", "mixtral", "codestral", "devstral", "pixtral", "ministral", "le chat"
     ],
     "tier2CapabilityTerms": [
       "frontier", "foundation model", "foundation models", "model", "models", "reasoning", "extended thinking", "multimodal",
@@ -161,6 +164,7 @@
         {
           "type": "rss",
           "url": "https://blog.google/company-news/inside-google/message-ceo/rss/",
+          "requireTitleRegex": "\\b(gemini|gemma|genie|ai|agent|deepmind|model|frontier|quantum|research)\\b",
           "label": "Google CEO Announcements RSS"
         },
         {
@@ -240,6 +244,45 @@
           "fixture": "aws_ml_blog_rss.xml",
           "requireTitleRegex": "\\b(amazon nova|nova [0-9]|nova act|nova sonic|nova premier|nova pro|chronos|amazon titan|foundation model|frontier|world model|is now available in amazon bedrock)\\b",
           "label": "AWS Machine Learning Blog (Frontier Models)"
+        }
+      ]
+    },
+    {
+      "id": "meta",
+      "name": "Meta AI (Llama / FAIR / MSL)",
+      "tagline": "Llama / Muse / SAM / DINO & Meta Superintelligence Labs Research",
+      "homepage": "https://ai.meta.com/blog/",
+      "badgeColor": "#0668e1",
+      "sources": [
+        {
+          "type": "meta-ai-blog-html",
+          "url": "https://ai.meta.com/blog/",
+          "label": "Meta AI Blog"
+        },
+        {
+          "type": "rss",
+          "url": "https://engineering.fb.com/category/ai-research/feed/",
+          "label": "Engineering at Meta (AI Research RSS)"
+        },
+        {
+          "type": "rss",
+          "url": "https://about.fb.com/news/tag/ai/feed/",
+          "requireTitleRegex": "\\b(llama|muse|meta ai|sam [0-9]|segment anything|dino|fair|superintelligence|open[- ]?source|foundation model|world model|multimodal|ai model|ai research)\\b",
+          "label": "Meta Newsroom (AI RSS)"
+        }
+      ]
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral AI",
+      "tagline": "Mistral Large / Devstral / Codestral / Pixtral & Frontier Open-Weight Models",
+      "homepage": "https://mistral.ai/news",
+      "badgeColor": "#f97316",
+      "sources": [
+        {
+          "type": "rss",
+          "url": "https://mistral.ai/news/rss",
+          "label": "Mistral AI News RSS"
         }
       ]
     }

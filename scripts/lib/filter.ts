@@ -150,6 +150,19 @@ const UPPER_TAG_MAP: Record<string, string> = {
   bedrock: 'Bedrock',
   agentcore: 'AgentCore',
   trainium: 'Trainium',
+  llama: 'Llama',
+  muse: 'Muse',
+  'sam 2': 'SAM 2',
+  'sam 3': 'SAM 3',
+  dino: 'DINO',
+  fair: 'FAIR',
+  mistral: 'Mistral',
+  mixtral: 'Mixtral',
+  codestral: 'Codestral',
+  devstral: 'Devstral',
+  pixtral: 'Pixtral',
+  ministral: 'Ministral',
+  'le chat': 'Le Chat',
 };
 
 function normalizeTag(term: string): string {

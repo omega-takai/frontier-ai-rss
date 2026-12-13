@@ -5,6 +5,7 @@ export interface SiteConfig {
   defaultBaseUrl: string;
   maxItemsCombined?: number;
   maxItemsPerLab?: number;
+  maxItemsPerLabCombined?: number;
 }
 
 export interface FilterConfig {
@@ -67,6 +68,12 @@ export interface GoogleWorkspaceBlogHtmlSourceConfig extends BaseSourceConfig {
   sitemapFixture?: string;
 }
 
+export interface MetaAiBlogHtmlSourceConfig extends BaseSourceConfig {
+  type: 'meta-ai-blog-html';
+  sitemapUrl?: string;
+  sitemapFixture?: string;
+}
+
 export type SourceConfig =
   | RssSourceConfig
   | RsshubSourceConfig
@@ -74,7 +81,8 @@ export type SourceConfig =
   | GrokPortalHtmlSourceConfig
   | XaiNewsHtmlSourceConfig
   | XaiReleaseNotesHtmlSourceConfig
-  | GoogleWorkspaceBlogHtmlSourceConfig;
+  | GoogleWorkspaceBlogHtmlSourceConfig
+  | MetaAiBlogHtmlSourceConfig;
 
 export interface LabSummary {
   id: string;
@@ -231,6 +239,7 @@ const VALID_SOURCE_TYPES = new Set([
   'xai-news-html',
   'xai-release-notes-html',
   'google-workspace-blog-html',
+  'meta-ai-blog-html',
 ]);
 
 /**

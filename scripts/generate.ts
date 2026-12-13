@@ -257,7 +257,11 @@ async function main(): Promise<void> {
     ]);
   }
 
-  const combinedItems = sortAndDedupeItems(allFilteredItems, config.site.maxItemsCombined || 50);
+  const combinedItems = sortAndDedupeItems(
+    allFilteredItems,
+    config.site.maxItemsCombined || 60,
+    config.site.maxItemsPerLabCombined
+  );
 
   // Guard: never overwrite GitHub Pages with an empty feed if scraping broke across sources (Guide §2.3 & §3.6)
   const activeLabsCount = [...labItemsMap.values()].filter((arr) => arr.length > 0).length;

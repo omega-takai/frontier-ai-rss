@@ -7,7 +7,11 @@ const EPOCH_FALLBACK = new Date('2026-01-01T00:00:00Z');
 /**
  * Sort items deterministically: newest first, then URL ascending as tie-breaker.
  */
-export function sortAndDedupeItems(items: FeedItem[], limit = 50): FeedItem[] {
+export function sortAndDedupeItems(
+  items: FeedItem[],
+  limit = 50,
+  maxItemsPerLab?: number
+): FeedItem[] {
   const byId = new Map<string, FeedItem>();
   for (const item of items) {
     const existing = byId.get(item.id);
@@ -36,13 +40,26 @@ export function sortAndDedupeItems(items: FeedItem[], limit = 50): FeedItem[] {
     existing.categories = [...mergedCats];
   }
 
-  return [...byId.values()]
-    .sort((a, b) => {
-      const diff = b.publishedAt.getTime() - a.publishedAt.getTime();
-      if (diff !== 0) return diff;
-      return a.id.localeCompare(b.id);
-    })
-    .slice(0, limit);
+  const sorted = [...byId.values()].sort((a, b) => {
+    const diff = b.publishedAt.getTime() - a.publishedAt.getTime();
+    if (diff !== 0) return diff;
+    return a.id.localeCompare(b.id);
+  });
+
+  if (!maxItemsPerLab || maxItemsPerLab <= 0) {
+    return sorted.slice(0, limit);
+  }
+
+  const counts = new Map<string, number>();
+  const balanced: FeedItem[] = [];
+  for (const item of sorted) {
+    const c = counts.get(item.labId) ?? 0;
+    if (c >= maxItemsPerLab) continue;
+    counts.set(item.labId, c + 1);
+    balanced.push(item);
+    if (balanced.length >= limit) break;
+  }
+  return balanced;
 }
 
 export interface BuildFeedOutputsParams {

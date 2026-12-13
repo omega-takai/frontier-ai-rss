@@ -11,7 +11,13 @@ import { fileURLToPath } from 'node:url';
 import { collectSourceItems } from '../scripts/lib/collect.ts';
 import { evaluateFrontierRelevance } from '../scripts/lib/filter.ts';
 import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.ts';
-import { normalizeUrl, parseAnthropicHtml, parseGoogleWorkspaceBlogHtml, parseGrokPortalHtml } from '../scripts/lib/parsers.ts';
+import {
+  normalizeUrl,
+  parseAnthropicHtml,
+  parseGoogleWorkspaceBlogHtml,
+  parseGrokPortalHtml,
+  parseMetaAiBlogHtml,
+} from '../scripts/lib/parsers.ts';
 import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.ts';
@@ -943,4 +949,44 @@ test('Gemini translator caches translations by content hash, fails open without 
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
+});
+
+test('Meta AI blog parser extracts titles/dates and sortAndDedupeItems caps per-lab items in combined feed', () => {
+  const sampleHtml = `
+    <div>
+      <a href="https://ai.meta.com/blog/introducing-muse-spark-meta-model-api/">FEATURED</a>
+      <span>Research</span>
+      <h3><a href="https://ai.meta.com/blog/introducing-muse-spark-meta-model-api/">Introducing Muse Spark 1.1</a></h3>
+      <span>July 9, 2026</span>
+    </div>
+    <div>
+      <a href="https://ai.meta.com/blog/llama-5-open-weights/"></a>
+      <span>Open Source</span>
+      <h3><a href="https://ai.meta.com/blog/llama-5-open-weights/">Introducing Llama 5 Open Weights</a></h3>
+      <span>Jul 27, 2026</span>
+    </div>
+  `;
+
+  const parsed = parseMetaAiBlogHtml(sampleHtml, {
+    baseUrl: 'https://ai.meta.com/blog/',
+    lab: { id: 'meta', name: 'Meta AI (Llama / FAIR / MSL)' },
+  });
+  assert.equal(parsed.length, 2);
+  const muse = parsed.find((it) => it.url.includes('muse-spark'));
+  assert.ok(muse);
+  assert.equal(muse.title, 'Introducing Muse Spark 1.1');
+  assert.equal(muse.publishedAt.toISOString(), '2026-07-09T00:00:00.000Z');
+  assert.equal(muse.needsSummaryEnrichment, true);
+
+  const items: FeedItem[] = [
+    { id: 'g1', url: 'https://g/1', title: 'G1', summary: 's', publishedAt: new Date('2026-12-10T05:00:00Z'), categories: [], labId: 'google', labName: 'Google', image: null },
+    { id: 'g2', url: 'https://g/2', title: 'G2', summary: 's', publishedAt: new Date('2026-12-10T04:00:00Z'), categories: [], labId: 'google', labName: 'Google', image: null },
+    { id: 'g3', url: 'https://g/3', title: 'G3', summary: 's', publishedAt: new Date('2026-12-10T03:00:00Z'), categories: [], labId: 'google', labName: 'Google', image: null },
+    { id: 'm1', url: 'https://m/1', title: 'M1', summary: 's', publishedAt: new Date('2026-12-10T02:00:00Z'), categories: [], labId: 'meta', labName: 'Meta', image: null },
+  ];
+  const balanced = sortAndDedupeItems(items, 10, 2);
+  assert.deepEqual(
+    balanced.map((it) => it.id),
+    ['g1', 'g2', 'm1']
+  );
 });
