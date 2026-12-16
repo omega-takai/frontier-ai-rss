@@ -97,10 +97,19 @@ export interface LabConfig extends LabSummary {
   sources: SourceConfig[];
 }
 
+export interface BenchmarkLink {
+  id: string;
+  name: string;
+  url: string;
+  category: string;
+  description: string;
+}
+
 export interface SourcesConfig {
   site: SiteConfig;
   filter: FilterConfig;
   labs: LabConfig[];
+  benchmarks?: BenchmarkLink[];
 }
 
 export interface FeedItem {
@@ -282,6 +291,27 @@ export function parseSourcesConfig(rawJson: string): SourcesConfig {
       }
       if (s.type === 'rsshub' && typeof s.rsshubRoute !== 'string') {
         throw new Error(`Invalid sources.json: rsshub source "${s.label}" requires "rsshubRoute"`);
+      }
+    }
+  }
+
+  if (obj.benchmarks !== undefined) {
+    if (!Array.isArray(obj.benchmarks)) {
+      throw new Error('Invalid sources.json: "benchmarks" must be an array');
+    }
+    for (const bench of obj.benchmarks) {
+      if (!bench || typeof bench !== 'object') {
+        throw new Error('Invalid sources.json: each benchmark entry must be an object');
+      }
+      const b = bench as Record<string, unknown>;
+      if (
+        typeof b.id !== 'string' ||
+        typeof b.name !== 'string' ||
+        typeof b.url !== 'string' ||
+        typeof b.category !== 'string' ||
+        typeof b.description !== 'string'
+      ) {
+        throw new Error(`Invalid sources.json: benchmark "${String(b.id)}" is missing required fields`);
       }
     }
   }

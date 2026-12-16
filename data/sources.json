@@ -314,5 +314,63 @@
         }
       ]
     }
+  ],
+  "benchmarks": [
+    {
+      "id": "buildbench",
+      "name": "BuildBench (旧 CursorBench)",
+      "url": "https://grok.com/evals",
+      "category": "Coding",
+      "description": "Grok Build（旧Cursor）公式。実務の複数ファイル開発タスクにおけるコーディングエージェントの性能・コストを比較"
+    },
+    {
+      "id": "arena",
+      "name": "Arena (LMArena)",
+      "url": "https://arena.ai/leaderboard",
+      "category": "General / Human Eval",
+      "description": "ブラインドA/B投票（Eloレーティング）による人間評価リーダーボード（チャット・コード・画像・動画など）"
+    },
+    {
+      "id": "artificial-analysis",
+      "name": "Artificial Analysis",
+      "url": "https://artificialanalysis.ai/",
+      "category": "Speed / Cost / Quality",
+      "description": "モデルごとの知能スコア・生成速度（tokens/s）・TTFT・API価格を網羅比較"
+    },
+    {
+      "id": "swebench",
+      "name": "SWE-bench",
+      "url": "https://www.swebench.com/",
+      "category": "Coding",
+      "description": "実際のGitHub Issue解決能力を測るソフトウェアエンジニアリング定番ベンチマーク"
+    },
+    {
+      "id": "tbench",
+      "name": "Terminal-Bench",
+      "url": "https://www.tbench.ai/",
+      "category": "Agent / CLI",
+      "description": "実環境ターミナル操作・デバッグ・環境構築などのエージェント自律実行能力を評価"
+    },
+    {
+      "id": "livebench",
+      "name": "LiveBench",
+      "url": "https://livebench.ai/",
+      "category": "General",
+      "description": "毎月新しい問題を追加し、データ汚染を防いだ推論・コーディング・数学の総合評価"
+    },
+    {
+      "id": "epoch",
+      "name": "Epoch AI Benchmarks",
+      "url": "https://epoch.ai/benchmarks",
+      "category": "Frontier / Science",
+      "description": "FrontierMath や GPQA などフロンティアAIの推論・科学能力の推移を横断比較"
+    },
+    {
+      "id": "arc-agi",
+      "name": "ARC-AGI Leaderboard",
+      "url": "https://arcprize.org/leaderboard",
+      "category": "Reasoning / AGI",
+      "description": "未知の抽象推論タスクに対する汎化能力とタスク単価を比較する ARC Prize 公式ランキング"
+    }
   ]
 }

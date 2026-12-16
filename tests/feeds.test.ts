@@ -1311,3 +1311,99 @@ test('buildIndexHtml and buildLabsHtml render excluded categories notice when co
   });
   assert.ok(!labsWithoutExclusions.includes('data-excluded-tags'));
 });
+
+test('sources.json defines benchmarks and buildIndexHtml/buildLabsHtml render benchmark links section', async () => {
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+  assert.ok(Array.isArray(config.benchmarks));
+  assert.ok(config.benchmarks.length >= 6);
+  const buildBench = config.benchmarks.find((b) => b.id === 'buildbench');
+  assert.ok(buildBench);
+  assert.equal(buildBench.name, 'BuildBench (旧 CursorBench)');
+  assert.equal(buildBench.url, 'https://grok.com/evals');
+
+  const sampleItem: FeedItem = {
+    id: 'https://openai.com/index/gpt-6',
+    url: 'https://openai.com/index/gpt-6',
+    title: 'Introducing GPT-6',
+    summary: 'Our newest frontier model.',
+    publishedAt: new Date('2026-12-15T12:00:00Z'),
+    categories: ['Models'],
+    matchedTags: ['GPT'],
+    labId: 'openai',
+    labName: 'OpenAI',
+    labHomepage: 'https://openai.com/news',
+  };
+  const labs = [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      tagline: 'GPT / Codex',
+      homepage: 'https://openai.com/news',
+      badgeColor: '#10a37f',
+      sources: [
+        { type: 'rss' as const, url: 'https://openai.com/news/rss.xml', label: 'OpenAI News RSS' },
+      ],
+    },
+  ];
+  const sampleBenchmarks = [
+    {
+      id: 'cursorbench',
+      name: 'CursorBench',
+      url: 'https://cursor.com/cursorbench',
+      category: 'Coding',
+      description: 'コーディングエージェントの性能・コストを比較',
+    },
+    {
+      id: 'arena',
+      name: 'Arena (LMArena)',
+      url: 'https://arena.ai/leaderboard',
+      category: 'General / Human Eval',
+      description: '人間評価リーダーボード',
+    },
+  ];
+
+  const indexWithBenchmarks = await buildIndexHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    combinedItems: [sampleItem],
+    latestDate: sampleItem.publishedAt,
+    benchmarks: sampleBenchmarks,
+  });
+  assert.ok(indexWithBenchmarks.includes('data-benchmarks-section'));
+  assert.ok(indexWithBenchmarks.includes('id="benchmarks"'));
+  assert.ok(indexWithBenchmarks.includes('href="#benchmarks"'));
+  assert.ok(indexWithBenchmarks.includes('CursorBench'));
+  assert.ok(indexWithBenchmarks.includes('https://cursor.com/cursorbench'));
+  assert.ok(indexWithBenchmarks.includes('General / Human Eval'));
+  assert.ok(indexWithBenchmarks.includes('target="_blank" rel="noopener noreferrer"'));
+
+  const labsWithBenchmarks = await buildLabsHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    labItemsMap: new Map([['openai', [sampleItem]]]),
+    benchmarks: sampleBenchmarks,
+  });
+  assert.ok(labsWithBenchmarks.includes('data-benchmarks-section'));
+  assert.ok(labsWithBenchmarks.includes('id="benchmarks"'));
+  assert.ok(labsWithBenchmarks.includes('CursorBench'));
+  assert.ok(labsWithBenchmarks.includes('https://arena.ai/leaderboard'));
+
+  const indexWithoutBenchmarks = await buildIndexHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    combinedItems: [sampleItem],
+    latestDate: sampleItem.publishedAt,
+  });
+  assert.ok(!indexWithoutBenchmarks.includes('data-benchmarks-section'));
+
+  const labsWithoutBenchmarks = await buildLabsHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    labItemsMap: new Map([['openai', [sampleItem]]]),
+  });
+  assert.ok(!labsWithoutBenchmarks.includes('data-benchmarks-section'));
+});

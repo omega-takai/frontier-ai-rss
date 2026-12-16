@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { compile } from 'tailwindcss';
 
 import { shortLabLabel } from './render-feeds.ts';
-import type { FeedItem, LabConfig, SiteConfig } from './types.ts';
+import type { BenchmarkLink, FeedItem, LabConfig, SiteConfig } from './types.ts';
 
 type HtmlLabInfo = Pick<LabConfig, 'id' | 'name' | 'tagline' | 'homepage' | 'badgeColor'> &
   Partial<Pick<LabConfig, 'sources'>>;
@@ -669,6 +669,45 @@ export interface BuildIndexHtmlParams {
   latestDate: Date;
   checkedAt?: Date;
   excludedCategories?: string[];
+  benchmarks?: BenchmarkLink[];
+}
+
+function extractBenchmarkHost(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return rawUrl;
+  }
+}
+
+function renderBenchmarksSection(benchmarks: BenchmarkLink[]): string {
+  if (benchmarks.length === 0) return '';
+  const cardsHtml = benchmarks
+    .map(
+      (b) => `
+          <a class="group flex flex-col justify-between gap-2 rounded-xl border border-line bg-surface p-4 no-underline transition-colors hover:border-brand" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted">${esc(b.category)}</span>
+                <span class="font-mono text-[11px] text-ink-muted">${esc(extractBenchmarkHost(b.url))}</span>
+              </div>
+              <h3 class="text-sm font-bold text-ink transition-colors group-hover:text-brand">${esc(b.name)} ↗</h3>
+              <p class="text-xs leading-relaxed text-ink-muted">${esc(b.description)}</p>
+            </div>
+          </a>`
+    )
+    .join('\n');
+
+  return `
+      <section class="mt-12 border-t border-line pt-8" id="benchmarks" aria-labelledby="benchmarks-heading" data-benchmarks-section>
+        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-xl font-bold" id="benchmarks-heading">モデル比較ベンチマーク一覧 (${benchmarks.length}件)</h2>
+          <p class="text-xs text-ink-muted">主要LLM・コーディングエージェントの実力やコスト・速度を比較できる外部リーダーボード</p>
+        </div>
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3">
+          ${cardsHtml}
+        </div>
+      </section>`;
 }
 
 function renderExcludedCategoriesNotice(excludedCategories: string[]): string {
@@ -708,6 +747,7 @@ export async function buildIndexHtml({
   latestDate,
   checkedAt = new Date(),
   excludedCategories = [],
+  benchmarks = [],
 }: BuildIndexHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
   const updatedJst = formatJstSlashDateTime(latestDate);
@@ -881,7 +921,7 @@ export async function buildIndexHtml({
         <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
         <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
         <span>12時間おき自動更新</span>
-        <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
+        <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>${benchmarks.length > 0 ? '\n        <a class="font-bold text-brand underline-offset-3 hover:underline" href="#benchmarks">モデル比較ベンチマーク ↓</a>' : ''}
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const mainHtml = `
@@ -896,7 +936,7 @@ export async function buildIndexHtml({
           ${dateSectionsHtml}
         </div>
         ${dateJumpPopoverHtml}
-      </section>`;
+      </section>${renderBenchmarksSection(benchmarks)}`;
 
   return renderShell({
     pageTitle: siteConfig.title,
@@ -917,6 +957,7 @@ export interface BuildLabsHtmlParams {
   labItemsMap: Map<string, FeedItem[]>;
   checkedAt?: Date;
   excludedCategories?: string[];
+  benchmarks?: BenchmarkLink[];
 }
 
 const LAB_BTN_OUTLINE =
@@ -936,6 +977,7 @@ export async function buildLabsHtml({
   labItemsMap,
   checkedAt = new Date(),
   excludedCategories = [],
+  benchmarks = [],
 }: BuildLabsHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
   const checkedJst = formatJstSlashDateTime(checkedAt);
@@ -1043,7 +1085,7 @@ export async function buildLabsHtml({
         <div class="flex flex-col gap-3">
           ${sourcesDirectoryHtml}
         </div>
-      </section>`;
+      </section>${renderBenchmarksSection(benchmarks)}`;
 
   return renderShell({
     pageTitle: `ラボ別フィード一覧 — ${siteConfig.title}`,
