@@ -672,40 +672,58 @@ export interface BuildIndexHtmlParams {
   benchmarks?: BenchmarkLink[];
 }
 
-function extractBenchmarkHost(rawUrl: string): string {
-  try {
-    return new URL(rawUrl).hostname.replace(/^www\./, '');
-  } catch {
-    return rawUrl;
-  }
-}
-
 function renderBenchmarksSection(benchmarks: BenchmarkLink[]): string {
   if (benchmarks.length === 0) return '';
-  const cardsHtml = benchmarks
-    .map(
-      (b) => `
-          <a class="group flex flex-col justify-between gap-2 rounded-xl border border-line bg-surface p-4 no-underline transition-colors hover:border-brand" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">
-            <div class="flex flex-col gap-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span class="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted">${esc(b.category)}</span>
-                <span class="font-mono text-[11px] text-ink-muted">${esc(extractBenchmarkHost(b.url))}</span>
-              </div>
-              <h3 class="text-sm font-bold text-ink transition-colors group-hover:text-brand">${esc(b.name)} ↗</h3>
-              <p class="text-xs leading-relaxed text-ink-muted">${esc(b.description)}</p>
-            </div>
-          </a>`
-    )
+
+  const byCategory = new Map<string, BenchmarkLink[]>();
+  for (const b of benchmarks) {
+    const group = byCategory.get(b.category);
+    if (group) {
+      group.push(b);
+    } else {
+      byCategory.set(b.category, [b]);
+    }
+  }
+
+  const categoryCardsHtml = [...byCategory.entries()]
+    .map(([category, items]) => {
+      const linksHtml = items
+        .map(
+          (b) => `
+            <li>
+              <a class="group -mx-2 block rounded-lg px-2 py-1.5 no-underline transition-colors hover:bg-surface-muted" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" title="${esc(b.description)}">
+                <span class="block text-xs font-semibold text-ink transition-colors group-hover:text-brand">${esc(b.name)} ↗</span>
+                <p class="line-clamp-1 text-[11px] text-ink-muted">${esc(b.description)}</p>
+              </a>
+            </li>`
+        )
+        .join('\n');
+
+      return `
+        <div class="rounded-xl border border-line bg-surface p-3">
+          <h3 class="mb-2 text-xs font-bold text-ink-muted">${esc(category)}</h3>
+          <ul class="flex flex-col gap-1.5">
+            ${linksHtml}
+          </ul>
+        </div>`;
+    })
     .join('\n');
 
   return `
-      <section class="mt-12 border-t border-line pt-8" id="benchmarks" aria-labelledby="benchmarks-heading" data-benchmarks-section>
-        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="text-xl font-bold" id="benchmarks-heading">モデル比較ベンチマーク一覧 (${benchmarks.length}件)</h2>
-          <p class="text-xs text-ink-muted">主要LLM・コーディングエージェントの実力やコスト・速度を比較できる外部リーダーボード</p>
+      <section class="border-b border-line pt-5 pb-5" id="benchmarks" aria-labelledby="benchmarks-heading" data-benchmarks-section>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-ink" id="benchmarks-heading">モデル比較ベンチマーク早見表 (${benchmarks.length}件)</h2>
+          <details class="text-xs text-ink-muted">
+            <summary class="cursor-pointer select-none font-medium text-brand hover:underline">おすすめのチェック手順</summary>
+            <ol class="mt-2 list-inside list-decimal space-y-1 rounded-lg border border-line bg-surface p-3 text-ink-muted">
+              <li>まず <strong class="font-semibold text-ink">LMArena</strong> と <strong class="font-semibold text-ink">Artificial Analysis</strong> で、候補モデルの「総合力・価格・速度」のバランスを把握する。</li>
+              <li>コーディング用途なら <strong class="font-semibold text-ink">BuildBench (旧 CursorBench)</strong> を確認し、実務での強さをチェックする。</li>
+              <li>最終的には、候補を2〜3モデルに絞って自分の実務プロンプトで試す。</li>
+            </ol>
+          </details>
         </div>
-        <div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3">
-          ${cardsHtml}
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          ${categoryCardsHtml}
         </div>
       </section>`;
 }
@@ -921,10 +939,10 @@ export async function buildIndexHtml({
         <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
         <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
         <span>12時間おき自動更新</span>
-        <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>${benchmarks.length > 0 ? '\n        <a class="font-bold text-brand underline-offset-3 hover:underline" href="#benchmarks">モデル比較ベンチマーク ↓</a>' : ''}
+        <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
-  const mainHtml = `
+  const mainHtml = `${renderBenchmarksSection(benchmarks)}
       <section class="pt-7" aria-labelledby="recent-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
           <h2 class="text-xl font-bold" id="recent-heading">最新のフロンティアモデル・研究トピック</h2>
@@ -936,7 +954,7 @@ export async function buildIndexHtml({
           ${dateSectionsHtml}
         </div>
         ${dateJumpPopoverHtml}
-      </section>${renderBenchmarksSection(benchmarks)}`;
+      </section>`;
 
   return renderShell({
     pageTitle: siteConfig.title,
@@ -1068,7 +1086,7 @@ export async function buildLabsHtml({
     })
     .join('\n');
 
-  const mainHtml = `
+  const mainHtml = `${renderBenchmarksSection(benchmarks)}
       <section class="pt-7" aria-labelledby="labs-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
           <h2 class="text-xl font-bold" id="labs-heading">配信中のAIラボ (${labs.length}社)</h2>
@@ -1085,7 +1103,7 @@ export async function buildLabsHtml({
         <div class="flex flex-col gap-3">
           ${sourcesDirectoryHtml}
         </div>
-      </section>${renderBenchmarksSection(benchmarks)}`;
+      </section>`;
 
   return renderShell({
     pageTitle: `ラボ別フィード一覧 — ${siteConfig.title}`,

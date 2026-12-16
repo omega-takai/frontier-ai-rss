@@ -326,57 +326,57 @@
       "id": "buildbench",
       "name": "BuildBench (旧 CursorBench)",
       "url": "https://grok.com/evals",
-      "category": "Coding",
-      "description": "Grok Build（旧Cursor）公式。実務の複数ファイル開発タスクにおけるコーディングエージェントの性能・コストを比較"
+      "category": "1. 実務コーディング",
+      "description": "実際のGrok Build（旧Cursor）利用セッション由来。データ汚染に強く、実務の複数ファイル開発での体感と一致"
+    },
+    {
+      "id": "oss-build-bench",
+      "name": "Build-Bench (OSS Build)",
+      "url": "https://github.com/StevenZ904/BuildBench",
+      "category": "1. 実務コーディング",
+      "description": "OSSのビルド・コンパイル・依存関係エラー修復など、環境構築〜トラブルシューティング能力を評価"
     },
     {
       "id": "arena",
-      "name": "Arena (LMArena)",
+      "name": "LMArena (Chatbot Arena)",
       "url": "https://arena.ai/leaderboard",
-      "category": "General / Human Eval",
-      "description": "ブラインドA/B投票（Eloレーティング）による人間評価リーダーボード（チャット・コード・画像・動画など）"
-    },
-    {
-      "id": "artificial-analysis",
-      "name": "Artificial Analysis",
-      "url": "https://artificialanalysis.ai/",
-      "category": "Speed / Cost / Quality",
-      "description": "モデルごとの知能スコア・生成速度（tokens/s）・TTFT・API価格を網羅比較"
-    },
-    {
-      "id": "swebench",
-      "name": "SWE-bench",
-      "url": "https://www.swebench.com/",
-      "category": "Coding",
-      "description": "実際のGitHub Issue解決能力を測るソフトウェアエンジニアリング定番ベンチマーク"
-    },
-    {
-      "id": "tbench",
-      "name": "Terminal-Bench",
-      "url": "https://www.tbench.ai/",
-      "category": "Agent / CLI",
-      "description": "実環境ターミナル操作・デバッグ・環境構築などのエージェント自律実行能力を評価"
+      "category": "2. 総合力・体感品質",
+      "description": "ユーザーによるブラインドA/B投票（Eloレーティング）。暗記が通用しない人間体感品質のデファクト指標"
     },
     {
       "id": "livebench",
       "name": "LiveBench",
       "url": "https://livebench.ai/",
-      "category": "General",
-      "description": "毎月新しい問題を追加し、データ汚染を防いだ推論・コーディング・数学の総合評価"
+      "category": "2. 総合力・体感品質",
+      "description": "毎月新しい問題を追加・更新し、データ汚染を構造的に防いだ推論・数学・コーディング総合評価"
     },
     {
-      "id": "epoch",
-      "name": "Epoch AI Benchmarks",
-      "url": "https://epoch.ai/benchmarks",
-      "category": "Frontier / Science",
-      "description": "FrontierMath や GPQA などフロンティアAIの推論・科学能力の推移を横断比較"
+      "id": "artificial-analysis",
+      "name": "Artificial Analysis",
+      "url": "https://artificialanalysis.ai/",
+      "category": "3. コスパ・速度 (API選定)",
+      "description": "知能スコアに加え、出力速度（Tok/s）・初回応答時間（TTFT）・API価格を独立計測して横並び比較"
     },
     {
-      "id": "arc-agi",
-      "name": "ARC-AGI Leaderboard",
-      "url": "https://arcprize.org/leaderboard",
-      "category": "Reasoning / AGI",
-      "description": "未知の抽象推論タスクに対する汎化能力とタスク単価を比較する ARC Prize 公式ランキング"
+      "id": "benchlm",
+      "name": "BenchLM",
+      "url": "https://benchlm.ai/",
+      "category": "3. コスパ・速度 (API選定)",
+      "description": "複数の公開ベンチマーク結果や価格・コンテキスト長を横断的に集約した俯瞰用リーダーボード"
+    },
+    {
+      "id": "gpqa-diamond",
+      "name": "GPQA Diamond",
+      "url": "https://artificialanalysis.ai/evaluations/gpqa-diamond",
+      "category": "4. 高度な推論・業務自動化",
+      "description": "博士号レベルの専門知識と推論力を問うベンチマーク。モデルの純粋な「推論の天井」を測定"
+    },
+    {
+      "id": "automationbench",
+      "name": "AutomationBench",
+      "url": "https://zapier.com/benchmarks",
+      "category": "4. 高度な推論・業務自動化",
+      "description": "Zapier公式。実務の業務ワークフロー自動化（API連携など）を非公開タスクで評価するエージェント指標"
     }
   ]
 }

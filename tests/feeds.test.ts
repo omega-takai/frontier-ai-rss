@@ -1316,11 +1316,27 @@ test('buildIndexHtml and buildLabsHtml render excluded categories notice when co
 test('sources.json defines benchmarks and buildIndexHtml/buildLabsHtml render benchmark links section', async () => {
   const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
   assert.ok(Array.isArray(config.benchmarks));
-  assert.ok(config.benchmarks.length >= 6);
+  assert.equal(config.benchmarks.length, 8);
+  assert.deepEqual(
+    config.benchmarks.map((b) => b.id),
+    [
+      'buildbench',
+      'oss-build-bench',
+      'arena',
+      'livebench',
+      'artificial-analysis',
+      'benchlm',
+      'gpqa-diamond',
+      'automationbench',
+    ]
+  );
   const buildBench = config.benchmarks.find((b) => b.id === 'buildbench');
   assert.ok(buildBench);
   assert.equal(buildBench.name, 'BuildBench (旧 CursorBench)');
   assert.equal(buildBench.url, 'https://grok.com/evals');
+  const automationBench = config.benchmarks.find((b) => b.id === 'automationbench');
+  assert.ok(automationBench);
+  assert.equal(automationBench.url, 'https://zapier.com/benchmarks');
 
   const sampleItem: FeedItem = {
     id: 'https://openai.com/index/gpt-6',
@@ -1346,22 +1362,7 @@ test('sources.json defines benchmarks and buildIndexHtml/buildLabsHtml render be
       ],
     },
   ];
-  const sampleBenchmarks = [
-    {
-      id: 'cursorbench',
-      name: 'CursorBench',
-      url: 'https://cursor.com/cursorbench',
-      category: 'Coding',
-      description: 'コーディングエージェントの性能・コストを比較',
-    },
-    {
-      id: 'arena',
-      name: 'Arena (LMArena)',
-      url: 'https://arena.ai/leaderboard',
-      category: 'General / Human Eval',
-      description: '人間評価リーダーボード',
-    },
-  ];
+  const sampleBenchmarks = config.benchmarks;
 
   const indexWithBenchmarks = await buildIndexHtml({
     siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
@@ -1373,10 +1374,18 @@ test('sources.json defines benchmarks and buildIndexHtml/buildLabsHtml render be
   });
   assert.ok(indexWithBenchmarks.includes('data-benchmarks-section'));
   assert.ok(indexWithBenchmarks.includes('id="benchmarks"'));
-  assert.ok(indexWithBenchmarks.includes('href="#benchmarks"'));
-  assert.ok(indexWithBenchmarks.includes('CursorBench'));
-  assert.ok(indexWithBenchmarks.includes('https://cursor.com/cursorbench'));
-  assert.ok(indexWithBenchmarks.includes('General / Human Eval'));
+  assert.ok(!indexWithBenchmarks.includes('href="#benchmarks"'));
+  assert.ok(
+    indexWithBenchmarks.indexOf('data-benchmarks-section') <
+      indexWithBenchmarks.indexOf('id="entryTimeline"')
+  );
+  assert.ok(indexWithBenchmarks.includes('モデル比較ベンチマーク早見表 (8件)'));
+  assert.ok(indexWithBenchmarks.includes('1. 実務コーディング'));
+  assert.ok(indexWithBenchmarks.includes('4. 高度な推論・業務自動化'));
+  assert.ok(indexWithBenchmarks.includes('BuildBench (旧 CursorBench)'));
+  assert.ok(indexWithBenchmarks.includes('https://grok.com/evals'));
+  assert.ok(indexWithBenchmarks.includes('https://zapier.com/benchmarks'));
+  assert.ok(indexWithBenchmarks.includes('おすすめのチェック手順'));
   assert.ok(indexWithBenchmarks.includes('target="_blank" rel="noopener noreferrer"'));
 
   const labsWithBenchmarks = await buildLabsHtml({
@@ -1388,8 +1397,14 @@ test('sources.json defines benchmarks and buildIndexHtml/buildLabsHtml render be
   });
   assert.ok(labsWithBenchmarks.includes('data-benchmarks-section'));
   assert.ok(labsWithBenchmarks.includes('id="benchmarks"'));
-  assert.ok(labsWithBenchmarks.includes('CursorBench'));
+  assert.ok(
+    labsWithBenchmarks.indexOf('data-benchmarks-section') <
+      labsWithBenchmarks.indexOf('id="labs-heading"')
+  );
+  assert.ok(labsWithBenchmarks.includes('1. 実務コーディング'));
+  assert.ok(labsWithBenchmarks.includes('BuildBench (旧 CursorBench)'));
   assert.ok(labsWithBenchmarks.includes('https://arena.ai/leaderboard'));
+  assert.ok(labsWithBenchmarks.includes('おすすめのチェック手順'));
 
   const indexWithoutBenchmarks = await buildIndexHtml({
     siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
