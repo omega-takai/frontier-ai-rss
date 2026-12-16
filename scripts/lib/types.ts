@@ -74,6 +74,11 @@ export interface MetaAiBlogHtmlSourceConfig extends BaseSourceConfig {
   sitemapFixture?: string;
 }
 
+export interface GeminiReleaseNotesHtmlSourceConfig extends BaseSourceConfig {
+  type: 'gemini-release-notes-html';
+  canonicalBaseUrl?: string;
+}
+
 export type SourceConfig =
   | RssSourceConfig
   | RsshubSourceConfig
@@ -82,7 +87,8 @@ export type SourceConfig =
   | XaiNewsHtmlSourceConfig
   | XaiReleaseNotesHtmlSourceConfig
   | GoogleWorkspaceBlogHtmlSourceConfig
-  | MetaAiBlogHtmlSourceConfig;
+  | MetaAiBlogHtmlSourceConfig
+  | GeminiReleaseNotesHtmlSourceConfig;
 
 export interface LabSummary {
   id: string;
@@ -249,6 +255,7 @@ const VALID_SOURCE_TYPES = new Set([
   'xai-release-notes-html',
   'google-workspace-blog-html',
   'meta-ai-blog-html',
+  'gemini-release-notes-html',
 ]);
 
 /**

@@ -206,6 +206,12 @@
           "url": "https://workspace.google.com/blog/product-announcements",
           "requireTitleRegex": "\\b(gemini|gemma|genie|veo|imagen|lyria|nano banana|antigravity|agent|agents|agentic|frontier|foundation model)\\b",
           "label": "Google Workspace Product Announcements"
+        },
+        {
+          "type": "gemini-release-notes-html",
+          "url": "https://gemini.google/release-notes/?hl=en",
+          "canonicalBaseUrl": "https://gemini.google/release-notes/",
+          "label": "Gemini Apps Release Notes"
         }
       ]
     },

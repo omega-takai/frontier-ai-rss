@@ -1,6 +1,7 @@
 import { fetchText } from './http.ts';
 import {
   parseAnthropicHtml,
+  parseGeminiReleaseNotesHtml,
   parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
   parseMetaAiBlogHtml,
@@ -196,6 +197,14 @@ async function collectPrimaryItems(
       return parseMetaAiBlogHtml(html, {
         baseUrl: source.url,
         sitemapDates,
+        lab,
+      });
+    }
+
+    case 'gemini-release-notes-html': {
+      const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
+      return parseGeminiReleaseNotesHtml(html, {
+        canonicalBaseUrl: source.canonicalBaseUrl || source.url,
         lab,
       });
     }

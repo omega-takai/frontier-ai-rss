@@ -14,6 +14,7 @@ import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '.
 import {
   normalizeUrl,
   parseAnthropicHtml,
+  parseGeminiReleaseNotesHtml,
   parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
   parseMetaAiBlogHtml,
@@ -1406,4 +1407,66 @@ test('sources.json defines benchmarks and buildIndexHtml/buildLabsHtml render be
     labItemsMap: new Map([['openai', [sampleItem]]]),
   });
   assert.ok(!labsWithoutBenchmarks.includes('data-benchmarks-section'));
+});
+
+test('parseGeminiReleaseNotesHtml extracts dated release note entries and sources.json configures it', async () => {
+  const sampleHtml = `<!doctype html><html><body>
+    <div class="release-card">
+      <h2>2026.12.15</h2>
+      <div class="features">
+        <div>
+          <h3>Try computer use in the Gemini app for Mac for free</h3>
+          <ul><li><div><p><b>What:</b> Automate multi-step tasks across local files, desktop apps, and the web right from the Gemini app for Mac.</p></div></li></ul>
+        </div>
+        <div>
+          <h3>Connect Apple Mail, Notes, Reminders, Calendar, and Messages in the Gemini app for Mac</h3>
+          <ul><li><div><p><b>What:</b> Connect your Apple apps directly in Gemini for Mac.</p></div></li></ul>
+        </div>
+      </div>
+    </div>
+    <div class="release-card">
+      <h2>2026.12.14</h2>
+      <div class="features">
+        <div>
+          <h3>Meet the new Gemini agent: personal, proactive, and powerful</h3>
+          <ul><li><div><p><b>What:</b> A proactive agent in one continuous conversation.</p></div></li></ul>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h2>Change region and language</h2>
+      <h3>Not a release note</h3>
+    </div>
+  </body></html>`;
+
+  const lab = { id: 'google', name: 'Google DeepMind & Gemini' };
+  const items = parseGeminiReleaseNotesHtml(sampleHtml, {
+    canonicalBaseUrl: 'https://gemini.google/release-notes/',
+    lab,
+  });
+
+  assert.equal(items.length, 3);
+  assert.equal(items[0].title, 'Try computer use in the Gemini app for Mac for free');
+  assert.equal(items[0].publishedAt.toISOString(), '2026-12-15T00:00:00.000Z');
+  assert.equal(
+    items[0].url,
+    'https://gemini.google/release-notes/#2026-12-15-try-computer-use-in-the-gemini-app-for-mac-for-free'
+  );
+  assert.equal(items[0].id, items[0].url);
+  assert.deepEqual(items[0].categories, ['Release Notes']);
+  assert.equal(
+    items[0].summary,
+    'Automate multi-step tasks across local files, desktop apps, and the web right from the Gemini app for Mac.'
+  );
+  assert.equal(items[2].publishedAt.toISOString(), '2026-12-14T00:00:00.000Z');
+
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+  const evalComputerUse = evaluateFrontierRelevance(items[0], config.filter);
+  assert.equal(evalComputerUse.keep, true);
+
+  const googleLab = config.labs.find((l) => l.id === 'google');
+  assert.ok(googleLab);
+  const rnSource = googleLab.sources.find((s) => s.type === 'gemini-release-notes-html');
+  assert.ok(rnSource);
+  assert.equal(rnSource.url, 'https://gemini.google/release-notes/?hl=en');
 });

@@ -1021,3 +1021,79 @@ export function parseMetaAiBlogHtml(
 
   return items;
 }
+
+export interface ParseGeminiReleaseNotesOptions {
+  canonicalBaseUrl: string;
+  lab: LabSummary;
+}
+
+function slugifyReleaseNoteTitle(title: string): string {
+  const slug = title
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/g, '');
+  return slug || 'item';
+}
+
+/**
+ * Parse Gemini Apps Release Notes (`https://gemini.google/release-notes/?hl=en`).
+ */
+export function parseGeminiReleaseNotesHtml(
+  htmlText: string,
+  { canonicalBaseUrl, lab }: ParseGeminiReleaseNotesOptions
+): FeedItem[] {
+  const $ = cheerio.load(htmlText);
+  const items: FeedItem[] = [];
+  const base = canonicalBaseUrl.replace(/#.*$/, '');
+  const seenFragments = new Map<string, number>();
+
+  $('h2').each((_, el) => {
+    const $h2 = $(el);
+    const dateMatch = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec($h2.text().trim());
+    if (!dateMatch) return;
+
+    const [, yyyy, mm, dd] = dateMatch;
+    const datePrefix = `${yyyy}-${mm}-${dd}`;
+    const publishedAt = parseDateSafe(`${datePrefix}T00:00:00Z`);
+    if (!publishedAt) return;
+
+    $h2
+      .parent()
+      .find('h3')
+      .each((__, h3El) => {
+        const $h3 = $(h3El);
+        const title = decodeEntities($h3.text());
+        if (!title) return;
+
+        const paragraphs = $h3
+          .parent()
+          .find('p')
+          .map((___, pEl) => decodeEntities($(pEl).text()).replace(/^(?:What|内容)\s*[:：]\s*/i, '').trim())
+          .get()
+          .filter(Boolean);
+        const body = paragraphs.join(' ');
+
+        const baseFragment = `${datePrefix}-${slugifyReleaseNoteTitle(title)}`;
+        const prevCount = seenFragments.get(baseFragment) ?? 0;
+        seenFragments.set(baseFragment, prevCount + 1);
+        const fragment = prevCount === 0 ? baseFragment : `${baseFragment}-${prevCount + 1}`;
+        const url = `${base}#${fragment}`;
+
+        items.push({
+          id: url,
+          url,
+          title,
+          summary: cleanExcerpt(body, `${lab.name} Release Note: ${title}`),
+          publishedAt,
+          categories: ['Release Notes'],
+          labId: lab.id,
+          labName: lab.name,
+        });
+      });
+  });
+
+  return items;
+}
