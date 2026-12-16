@@ -668,6 +668,24 @@ export interface BuildIndexHtmlParams {
   combinedItems: FeedItem[];
   latestDate: Date;
   checkedAt?: Date;
+  excludedCategories?: string[];
+}
+
+function renderExcludedCategoriesNotice(excludedCategories: string[]): string {
+  if (excludedCategories.length === 0) return '';
+  const tagsHtml = excludedCategories
+    .map(
+      (tag) =>
+        `<span class="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-muted">${esc(tag)}</span>`
+    )
+    .join('\n          ');
+  return `
+      <details class="mt-3 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs text-ink-muted" data-excluded-tags>
+        <summary class="cursor-pointer select-none font-medium text-ink-muted transition-colors hover:text-ink">フィルタリング適用中：研究・企業PRなど一部カテゴリ（${excludedCategories.length}タグ）を自動除外しています（一覧を表示）</summary>
+        <div class="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5">
+          ${tagsHtml}
+        </div>
+      </details>`;
 }
 
 const BTN_BASE =
@@ -689,6 +707,7 @@ export async function buildIndexHtml({
   combinedItems,
   latestDate,
   checkedAt = new Date(),
+  excludedCategories = [],
 }: BuildIndexHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
   const updatedJst = formatJstSlashDateTime(latestDate);
@@ -863,7 +882,7 @@ export async function buildIndexHtml({
         <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
         <span>12時間おき自動更新</span>
         <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
-      </div>`;
+      </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const mainHtml = `
       <section class="pt-7" aria-labelledby="recent-heading">
@@ -897,6 +916,7 @@ export interface BuildLabsHtmlParams {
   labs: HtmlLabInfo[];
   labItemsMap: Map<string, FeedItem[]>;
   checkedAt?: Date;
+  excludedCategories?: string[];
 }
 
 const LAB_BTN_OUTLINE =
@@ -915,6 +935,7 @@ export async function buildLabsHtml({
   labs,
   labItemsMap,
   checkedAt = new Date(),
+  excludedCategories = [],
 }: BuildLabsHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
   const checkedJst = formatJstSlashDateTime(checkedAt);
@@ -968,7 +989,7 @@ export async function buildLabsHtml({
       </div>
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
         <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
-      </div>`;
+      </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const totalSourcesCount = labs.reduce((sum, lab) => sum + (lab.sources?.length ?? 0), 0);
 

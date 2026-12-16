@@ -324,6 +324,7 @@ async function main(): Promise<void> {
       combinedItems,
       latestDate: combinedEnOutputs.latestDate,
       checkedAt,
+      excludedCategories: config.filter.excludeCategories,
     }),
     buildLabsHtml({
       siteConfig: config.site,
@@ -331,6 +332,7 @@ async function main(): Promise<void> {
       labs: config.labs,
       labItemsMap,
       checkedAt,
+      excludedCategories: config.filter.excludeCategories,
     }),
   ]);
 

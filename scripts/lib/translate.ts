@@ -14,9 +14,22 @@ import type {
 } from './types.ts';
 
 export const DEFAULT_TRANSLATE_MODEL = 'gemini-3.5-flash-lite';
+export const TRANSLATION_PROMPT_VERSION = 2;
 const DEFAULT_BATCH_SIZE = 20;
 const DEFAULT_MAX_AGE_DAYS = 60;
 const MAX_JA_SUMMARY_LENGTH = 220;
+
+// Detect broken mid-word Katakana + lowercase ASCII splits (e.g., "プロactive", "エコomic")
+const MALFORMED_KATAKANA_ASCII_RE = /[\u30A1-\u30F6\u30FC][a-z]{2,}/;
+
+/**
+ * Returns true if a Japanese translation contains obvious token-splitting artifacts
+ * such as Katakana immediately followed by lowercase ASCII letters within a single word.
+ */
+export function hasMalformedJapaneseTranslation(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return MALFORMED_KATAKANA_ASCII_RE.test(text);
+}
 
 export interface TranslationBatchInput {
   index: number;
@@ -35,7 +48,9 @@ const TRANSLATION_SYSTEM_INSTRUCTION = [
   'You are a technical translator for Frontier AI news feeds read by Japanese AI engineers and researchers.',
   'Translate each item\'s English `title` and `summary` into clear, natural, accurate Japanese.',
   'Rules:',
-  '- Keep proper nouns, model/product names, company names, benchmarks, acronyms, version numbers, and literal XML/code tags in their original English (e.g., OpenAI, GPT, o3, o4, Codex, Sora, ChatGPT, Anthropic, Claude, Opus, Sonnet, Haiku, Fable, Mythos, MCP, Google DeepMind, Gemini, Gemma, Genie, Veo, Imagen, Lyria, SynthID, Nano Banana, Antigravity, AlphaFold, Google Workspace, xAI, Grok, Grok Build, Grok Bot, Amazon Nova, Chronos, Bedrock, Trainium, API, SDK, <think>).',
+  '- Keep proper nouns, model/product names, company names, benchmarks, acronyms, version numbers, and literal XML/code tags in their original English (e.g., OpenAI, GPT, o3, o4, Codex, Sora, ChatGPT, Anthropic, Claude, Opus, Sonnet, Haiku, Fable, Mythos, MCP, Google DeepMind, Gemini, Gemma, Genie, Veo, Imagen, Lyria, SynthID, Nano Banana, Antigravity, AlphaFold, Google Workspace, xAI, Grok, Grok Build, Grok Bot, Amazon Nova, Chronos, Bedrock, Trainium, Meta AI, Llama, Muse, SAM 2, SAM 3, DINO, FAIR, Mistral, Mixtral, Voxtral, Codestral, Devstral, Le Chat, API, SDK, <think>).',
+  '- Never mix Katakana and Latin letters within a single word (e.g., write "プロアクティブな" or "エコノミック", NEVER "プロactiveな" or "エコomic").',
+  '- For people\'s names (e.g., Dean Ball, Dario Amodei, Demis Hassabis), either keep the name in original English or transliterate accurately into Katakana (e.g., "ディーン・ボール" or "Dean Ball") — NEVER literally translate a person\'s surname into a common noun (e.g., never "ボール紙").',
   '- Do not add a trailing Japanese period (。) to `titleJa` unless the original English title ends with punctuation that calls for it.',
   '- Keep `summaryJa` concise and faithful to the source (at most ~220 characters; never invent facts not in the input).',
   '- Return one entry per input item with the exact matching `index`.',
@@ -61,10 +76,11 @@ const TRANSLATION_BATCH_SCHEMA = {
 };
 
 /**
- * Compute a short deterministic hash of source title + summary to invalidate stale cached translations when OGP enriches text.
+ * Compute a short deterministic hash of prompt version + source title + summary
+ * to invalidate stale cached translations when OGP enriches text or prompt rules improve.
  */
 export function computeTranslationSourceHash(title: string, summary: string): string {
-  const canonical = `${sanitizePlainText(title)}\n${sanitizePlainText(summary)}`;
+  const canonical = `v${TRANSLATION_PROMPT_VERSION}\n${sanitizePlainText(title)}\n${sanitizePlainText(summary)}`;
   return createHash('sha256').update(canonical).digest('hex').slice(0, 16);
 }
 
@@ -87,6 +103,8 @@ export function pruneTranslationCacheEntries(
       typeof val.summaryJa !== 'string' ||
       typeof val.translatedAt !== 'number' ||
       !val.titleJa.trim() ||
+      hasMalformedJapaneseTranslation(val.titleJa) ||
+      hasMalformedJapaneseTranslation(val.summaryJa) ||
       val.translatedAt < cutoff
     ) {
       prunedCount += 1;
@@ -231,6 +249,12 @@ export async function seedTranslationsFromDeployedFeeds({
       if (jaEntry.title === enEntry.title && jaEntry.summary === enEntry.summary) {
         continue;
       }
+      if (
+        hasMalformedJapaneseTranslation(jaEntry.title) ||
+        hasMalformedJapaneseTranslation(jaEntry.summary)
+      ) {
+        continue;
+      }
       seeded[id] = {
         sourceHash: computeTranslationSourceHash(enEntry.title, enEntry.summary),
         titleJa: jaEntry.title,
@@ -352,12 +376,24 @@ export async function translateItemsToJapanese(
 
   for (const [id, record] of uniqueById.entries()) {
     const cached = cacheEntries[id];
-    if (cached && cached.sourceHash === record.sourceHash && cached.titleJa) {
+    if (
+      cached &&
+      cached.sourceHash === record.sourceHash &&
+      cached.titleJa &&
+      !hasMalformedJapaneseTranslation(cached.titleJa) &&
+      !hasMalformedJapaneseTranslation(cached.summaryJa)
+    ) {
       cacheHits += 1;
       continue;
     }
-    const seeded = seededEntries[id];
-    if (seeded && seeded.sourceHash === record.sourceHash && seeded.titleJa) {
+    const seeded = !cached ? seededEntries[id] : undefined;
+    if (
+      seeded &&
+      seeded.sourceHash === record.sourceHash &&
+      seeded.titleJa &&
+      !hasMalformedJapaneseTranslation(seeded.titleJa) &&
+      !hasMalformedJapaneseTranslation(seeded.summaryJa)
+    ) {
       cacheEntries[id] = seeded;
       cacheHits += 1;
       cacheDirty = true;

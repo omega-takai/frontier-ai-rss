@@ -3,9 +3,42 @@ import { escapeHtmlText, escapeXmlAttr, sanitizePlainText } from './text.ts';
 import type { FeedItem, LabConfig } from './types.ts';
 
 const EPOCH_FALLBACK = new Date('2026-01-01T00:00:00Z');
+const CROSSPOST_DEDUPE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+function normalizeDedupeTitle(title: string): string {
+  return sanitizePlainText(title)
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function mergeDuplicateFeedItem(target: FeedItem, source: FeedItem): void {
+  if (!target.image && source.image) {
+    target.image = source.image;
+  }
+  if (!target.titleJa && source.titleJa) {
+    target.titleJa = source.titleJa;
+  }
+  if (!target.summaryJa && source.summaryJa) {
+    target.summaryJa = source.summaryJa;
+  }
+  if (
+    (target.needsSummaryEnrichment && !source.needsSummaryEnrichment) ||
+    (!source.needsSummaryEnrichment && (source.summary?.length || 0) > (target.summary?.length || 0))
+  ) {
+    target.summary = source.summary;
+    target.needsSummaryEnrichment = Boolean(source.needsSummaryEnrichment);
+    if (source.summaryJa) target.summaryJa = source.summaryJa;
+  }
+  const mergedCats = new Set([...(target.categories || []), ...(source.categories || [])]);
+  target.categories = [...mergedCats];
+}
 
 /**
  * Sort items deterministically: newest first, then URL ascending as tie-breaker.
+ * Deduplicates by canonical `id` (URL) and by normalized title within the same lab (within 14 days)
+ * to collapse cross-posted blog entries (e.g., `blog.google` + `deepmind.google`).
  */
 export function sortAndDedupeItems(
   items: FeedItem[],
@@ -19,32 +52,38 @@ export function sortAndDedupeItems(
       byId.set(item.id, { ...item });
       continue;
     }
-    if (!existing.image && item.image) {
-      existing.image = item.image;
-    }
-    if (!existing.titleJa && item.titleJa) {
-      existing.titleJa = item.titleJa;
-    }
-    if (!existing.summaryJa && item.summaryJa) {
-      existing.summaryJa = item.summaryJa;
-    }
-    if (
-      (existing.needsSummaryEnrichment && !item.needsSummaryEnrichment) ||
-      (item.summary?.length || 0) > (existing.summary?.length || 0)
-    ) {
-      existing.summary = item.summary;
-      existing.needsSummaryEnrichment = Boolean(item.needsSummaryEnrichment);
-      if (item.summaryJa) existing.summaryJa = item.summaryJa;
-    }
-    const mergedCats = new Set([...(existing.categories || []), ...(item.categories || [])]);
-    existing.categories = [...mergedCats];
+    mergeDuplicateFeedItem(existing, item);
   }
 
-  const sorted = [...byId.values()].sort((a, b) => {
+  const sortedById = [...byId.values()].sort((a, b) => {
     const diff = b.publishedAt.getTime() - a.publishedAt.getTime();
     if (diff !== 0) return diff;
     return a.id.localeCompare(b.id);
   });
+
+  // Collapse same-lab cross-posts with identical normalized titles published within 14 days
+  const seenByLabTitle = new Map<string, FeedItem[]>();
+  const sorted: FeedItem[] = [];
+  for (const item of sortedById) {
+    const normTitle = normalizeDedupeTitle(item.title);
+    if (normTitle.length >= 3) {
+      const key = `${item.labId}::${normTitle}`;
+      const existingGroup = seenByLabTitle.get(key);
+      const match = existingGroup?.find(
+        (existing) => Math.abs(existing.publishedAt.getTime() - item.publishedAt.getTime()) <= CROSSPOST_DEDUPE_WINDOW_MS
+      );
+      if (match) {
+        mergeDuplicateFeedItem(match, item);
+        continue;
+      }
+      if (existingGroup) {
+        existingGroup.push(item);
+      } else {
+        seenByLabTitle.set(key, [item]);
+      }
+    }
+    sorted.push(item);
+  }
 
   if (!maxItemsPerLab || maxItemsPerLab <= 0) {
     return sorted.slice(0, limit);

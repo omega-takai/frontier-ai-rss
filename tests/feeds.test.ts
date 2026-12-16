@@ -17,6 +17,7 @@ import {
   parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
   parseMetaAiBlogHtml,
+  parseXmlFeed,
 } from '../scripts/lib/parsers.ts';
 import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
@@ -27,7 +28,11 @@ import {
   loadPreviousBaseline,
 } from '../scripts/lib/summary.ts';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.ts';
-import { translateItemsToJapanese } from '../scripts/lib/translate.ts';
+import {
+  computeTranslationSourceHash,
+  hasMalformedJapaneseTranslation,
+  translateItemsToJapanese,
+} from '../scripts/lib/translate.ts';
 import { parseSourcesConfig, type FeedItem, type LabSourceStats } from '../scripts/lib/types.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -103,6 +108,50 @@ test('Rule-based frontier filter keeps model announcements & research and drops 
     config.filter
   );
   assert.equal(awsCustomerCaseStudy.keep, false);
+
+  const researchPaper = evaluateFrontierRelevance(
+    {
+      title: 'Evidence from scaling agents at Anthropic',
+      url: 'https://www.anthropic.com/institute/scaling-agents',
+      summary: 'Measuring how large agent teams perform on AI R&D.',
+      categories: ['Research'],
+    },
+    config.filter
+  );
+  assert.equal(researchPaper.keep, false);
+
+  const companyPr = evaluateFrontierRelevance(
+    {
+      title: 'OpenAI and Salesforce expand partnership for ChatGPT',
+      url: 'https://openai.com/index/expanding-our-salesforce-partnership',
+      summary: 'Enterprise partnership announcement.',
+      categories: ['Company'],
+    },
+    config.filter
+  );
+  assert.equal(companyPr.keep, false);
+
+  const economicsReport = evaluateFrontierRelevance(
+    {
+      title: 'Anthropic Economic Index report: Undercurrents',
+      url: 'https://www.anthropic.com/research/economic-index-december-2026-report',
+      summary: 'Labor market analysis.',
+      categories: ['Economics'],
+    },
+    config.filter
+  );
+  assert.equal(economicsReport.keep, false);
+
+  const securityNotice = evaluateFrontierRelevance(
+    {
+      title: 'Disrupting the use of Claude in a deceptive recruitment operation',
+      url: 'https://www.anthropic.com/news/disrupting-deceptive-recruitment-russia',
+      summary: 'Threat intelligence report on misuse of Claude.',
+      categories: ['Security'],
+    },
+    config.filter
+  );
+  assert.equal(securityNotice.keep, false);
 });
 
 test('XML and JSON Feed escaping are separated cleanly and illegal control chars are stripped', async () => {
@@ -991,4 +1040,274 @@ test('Meta AI blog parser extracts titles/dates and sortAndDedupeItems caps per-
     balanced.map((it) => it.id),
     ['g1', 'g2', 'm1']
   );
+});
+
+test('sortAndDedupeItems deduplicates same-lab cross-posted articles with matching normalized titles within 14 days', () => {
+  const crossPosted: FeedItem[] = [
+    {
+      id: 'https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/',
+      url: 'https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/',
+      title: 'Gemini Decision 2: A frontier decision model',
+      summary: 'Short summary',
+      publishedAt: new Date('2026-12-15T21:00:00Z'),
+      categories: ['Gemini Models'],
+      labId: 'google',
+      labName: 'Google DeepMind & Gemini',
+      image: null,
+    },
+    {
+      id: 'https://deepmind.google/blog/gemini-decision-2-a-frontier-decision-model/',
+      url: 'https://deepmind.google/blog/gemini-decision-2-a-frontier-decision-model/',
+      title: 'Gemini Decision 2 — a frontier decision model',
+      summary: 'A much longer and more detailed summary from DeepMind blog about Gemini Decision 2.',
+      publishedAt: new Date('2026-12-15T09:55:26Z'),
+      categories: ['DeepMind'],
+      labId: 'google',
+      labName: 'Google DeepMind & Gemini',
+      image: 'https://deepmind.google/img/decision2.png',
+    },
+    // Different lab with identical title must NOT be merged
+    {
+      id: 'https://openai.com/index/gemini-decision-2',
+      url: 'https://openai.com/index/gemini-decision-2',
+      title: 'Gemini Decision 2: A frontier decision model',
+      summary: 'Different lab item',
+      publishedAt: new Date('2026-12-15T12:00:00Z'),
+      categories: ['OpenAI'],
+      labId: 'openai',
+      labName: 'OpenAI',
+      image: null,
+    },
+    // Same lab & same title but >14 days apart must NOT be merged
+    {
+      id: 'https://deepmind.google/blog/gemini-decision-2-earlier/',
+      url: 'https://deepmind.google/blog/gemini-decision-2-earlier/',
+      title: 'Gemini Decision 2: A frontier decision model',
+      summary: 'Earlier separate announcement',
+      publishedAt: new Date('2026-11-01T00:00:00Z'),
+      categories: ['DeepMind'],
+      labId: 'google',
+      labName: 'Google DeepMind & Gemini',
+      image: null,
+    },
+  ];
+
+  const deduped = sortAndDedupeItems(crossPosted, 10);
+  assert.equal(deduped.length, 3);
+  assert.deepEqual(
+    deduped.map((it) => it.id),
+    [
+      'https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/',
+      'https://openai.com/index/gemini-decision-2',
+      'https://deepmind.google/blog/gemini-decision-2-earlier/',
+    ]
+  );
+  // Merged entry keeps newer URL while inheriting richer image/summary/categories from the cross-post
+  assert.equal(deduped[0].image, 'https://deepmind.google/img/decision2.png');
+  assert.equal(
+    deduped[0].summary,
+    'A much longer and more detailed summary from DeepMind blog about Gemini Decision 2.'
+  );
+  assert.deepEqual([...(deduped[0].categories || [])].sort(), ['DeepMind', 'Gemini Models']);
+});
+
+test('parseXmlFeed flags category-only or title-identical summaries for OGP enrichment', () => {
+  const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <rss version="2.0"><channel>
+    <item>
+      <title>Google Research 2026: Asking bold questions, accelerating breakthroughs</title>
+      <link>https://research.google/blog/asking-bold-questions-accelerating-breakthroughs/</link>
+      <pubDate>Tue, 15 Dec 2026 20:59:02 GMT</pubDate>
+      <description>Algorithms &amp; Theory</description>
+      <category>Algorithms &amp; Theory</category>
+      <category>Generative AI</category>
+    </item>
+    <item>
+      <title>Introducing Gemini Decision 2</title>
+      <link>https://blog.google/gemini-decision-2/</link>
+      <pubDate>Tue, 15 Dec 2026 21:00:00 GMT</pubDate>
+      <description>Introducing Gemini Decision 2</description>
+    </item>
+    <item>
+      <title>Lyria 4: Evolving music generation into co-production</title>
+      <link>https://deepmind.google/blog/lyria-4/</link>
+      <pubDate>Tue, 15 Dec 2026 18:01:30 GMT</pubDate>
+      <description>Our best music model yet, Lyria 4 brings deep musical understanding, studio-quality sound, and targeted editing to music AI.</description>
+      <category>Models</category>
+    </item>
+  </channel></rss>`;
+
+  const lab = { id: 'google', name: 'Google DeepMind & Gemini' };
+  const items = parseXmlFeed(rssXml, { baseUrl: 'https://research.google/blog/rss/', lab });
+  assert.equal(items.length, 3);
+
+  const researchPost = items[0];
+  assert.equal(researchPost.needsSummaryEnrichment, true);
+
+  const titleOnlyPost = items[1];
+  assert.equal(titleOnlyPost.needsSummaryEnrichment, true);
+
+  const richPost = items[2];
+  assert.equal(richPost.needsSummaryEnrichment, false);
+
+  const atomXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <feed xmlns="http://www.w3.org/2005/Atom">
+    <entry>
+      <title>Atom Post With Category Only</title>
+      <link rel="alternate" href="https://example.com/atom-post" />
+      <published>2026-12-15T10:00:00Z</published>
+      <summary>Machine Intelligence</summary>
+      <category term="Machine Intelligence" />
+    </entry>
+  </feed>`;
+  const atomItems = parseXmlFeed(atomXml, { baseUrl: 'https://example.com/atom.xml', lab });
+  assert.equal(atomItems.length, 1);
+  assert.equal(atomItems[0].needsSummaryEnrichment, true);
+});
+
+test('hasMalformedJapaneseTranslation detects Katakana+ASCII word splits and invalidates bad cached/seeded translations', async () => {
+  // True positives: broken token mixes seen in production
+  assert.equal(hasMalformedJapaneseTranslation('プロactiveなパーソナルエージェント'), true);
+  assert.equal(hasMalformedJapaneseTranslation('Grok Buildのトータル・エコomic・インパクト™'), true);
+
+  // True negatives: normal Japanese technical prose with English proper nouns/acronyms
+  assert.equal(hasMalformedJapaneseTranslation('ClaudeユーザーとGeminiエージェントの最新API'), false);
+  assert.equal(hasMalformedJapaneseTranslation('OpenAIのGPT-6とMCPサーバー対応'), false);
+  assert.equal(hasMalformedJapaneseTranslation('ディーン・ボールが第三者評価の活用を探求する。'), false);
+
+  const tempDir = await mkdtemp(join(tmpdir(), 'frontier-translate-malformed-test-'));
+  const cacheFile = join(tempDir, 'translation-cache.json');
+  try {
+    const item: FeedItem = {
+      id: 'https://blog.google/new-gemini-live-agent/',
+      url: 'https://blog.google/new-gemini-live-agent/',
+      title: 'The biggest upgrade to Gemini Live yet',
+      summary: 'Gemini Live is evolving from a helpful voice assistant into a proactive personal agent.',
+      publishedAt: new Date('2026-12-14T17:00:00Z'),
+      categories: ['Gemini'],
+      labId: 'google',
+      labName: 'Google DeepMind & Gemini',
+    };
+    const hash = computeTranslationSourceHash(item.title, item.summary);
+    // Pre-populate cache with a malformed cached summary
+    await writeFile(
+      cacheFile,
+      JSON.stringify({
+        version: 1,
+        entries: {
+          [item.id]: {
+            sourceHash: hash,
+            titleJa: 'Gemini Live史上最大のアップグレード',
+            summaryJa: 'Gemini Liveは、プロactiveなパーソナルエージェントへと進化しています。',
+            translatedAt: Date.now(),
+          },
+        },
+      }),
+      'utf8'
+    );
+
+    let apiCalled = 0;
+    const stats = await translateItemsToJapanese([item], {
+      cacheFile,
+      apiKey: 'dummy-key',
+      seededEntries: {
+        [item.id]: {
+          sourceHash: hash,
+          titleJa: 'Gemini Live史上最大のアップグレード',
+          summaryJa: 'Gemini Liveは、プロactiveなパーソナルエージェントへと進化しています。',
+          translatedAt: Date.now(),
+        },
+      },
+      translateBatchImpl: async (batch) => {
+        apiCalled += 1;
+        return batch.map((b) => ({
+          index: b.index,
+          titleJa: 'Gemini Live史上最大のアップグレード',
+          summaryJa: 'Gemini Liveは、役立つ音声アシスタントからプロアクティブなパーソナルエージェントへと進化しています。',
+        }));
+      },
+    });
+
+    assert.equal(apiCalled, 1);
+    assert.equal(stats.translatedCount, 1);
+    assert.equal(stats.cacheHits, 0);
+    assert.equal(
+      item.summaryJa,
+      'Gemini Liveは、役立つ音声アシスタントからプロアクティブなパーソナルエージェントへと進化しています。'
+    );
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('buildIndexHtml and buildLabsHtml render excluded categories notice when configured', async () => {
+  const sampleItem: FeedItem = {
+    id: 'https://openai.com/index/gpt-6',
+    url: 'https://openai.com/index/gpt-6',
+    title: 'Introducing GPT-6',
+    summary: 'Our newest frontier model.',
+    publishedAt: new Date('2026-12-15T12:00:00Z'),
+    categories: ['Models'],
+    matchedTags: ['GPT'],
+    labId: 'openai',
+    labName: 'OpenAI',
+    labHomepage: 'https://openai.com/news',
+  };
+  const labs = [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      tagline: 'GPT / Codex',
+      homepage: 'https://openai.com/news',
+      badgeColor: '#10a37f',
+      sources: [
+        { type: 'rss' as const, url: 'https://openai.com/news/rss.xml', label: 'OpenAI News RSS' },
+      ],
+    },
+  ];
+  const excludedCategories = ['Research', 'Company', 'Security & Privacy'];
+
+  const indexWithExclusions = await buildIndexHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    combinedItems: [sampleItem],
+    latestDate: sampleItem.publishedAt,
+    excludedCategories,
+  });
+  assert.ok(indexWithExclusions.includes('<details'));
+  assert.ok(indexWithExclusions.includes('data-excluded-tags'));
+  assert.ok(indexWithExclusions.includes('3タグ'));
+  assert.ok(indexWithExclusions.includes('Research'));
+  assert.ok(indexWithExclusions.includes('Company'));
+  assert.ok(indexWithExclusions.includes('Security &amp; Privacy'));
+
+  const labsWithExclusions = await buildLabsHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    labItemsMap: new Map([['openai', [sampleItem]]]),
+    excludedCategories,
+  });
+  assert.ok(labsWithExclusions.includes('<details'));
+  assert.ok(labsWithExclusions.includes('data-excluded-tags'));
+  assert.ok(labsWithExclusions.includes('3タグ'));
+  assert.ok(labsWithExclusions.includes('Security &amp; Privacy'));
+
+  const indexWithoutExclusions = await buildIndexHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    combinedItems: [sampleItem],
+    latestDate: sampleItem.publishedAt,
+  });
+  assert.ok(!indexWithoutExclusions.includes('data-excluded-tags'));
+
+  const labsWithoutExclusions = await buildLabsHtml({
+    siteConfig: { title: 'Frontier AI Models Feed', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    labItemsMap: new Map([['openai', [sampleItem]]]),
+  });
+  assert.ok(!labsWithoutExclusions.includes('data-excluded-tags'));
 });

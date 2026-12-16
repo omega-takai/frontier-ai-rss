@@ -66,6 +66,21 @@ export function parseSitemapDates(xmlText: string): Map<string, Date> {
   return map;
 }
 
+function isLowQualitySummary(
+  cleanedSummary: string,
+  title: string,
+  categories: string[]
+): boolean {
+  const s = cleanedSummary.trim();
+  if (!s) return true;
+  const sLower = s.toLowerCase();
+  if (title && sLower === title.trim().toLowerCase()) return true;
+  for (const cat of categories) {
+    if (cat && sLower === cat.trim().toLowerCase()) return true;
+  }
+  return false;
+}
+
 /**
  * Parse standard RSS 2.0 or Atom 1.0 XML feeds (OpenAI, Google DeepMind, Google Gemini).
  */
@@ -96,15 +111,18 @@ export function parseXmlFeed(
         $el.find('summary').first().text() || $el.find('content').first().text();
       const categories = $el
         .find('category')
-        .map((__, c) => $(c).attr('term') || $(c).text().trim())
+        .map((__, c) => decodeEntities($(c).attr('term') || $(c).text().trim()))
         .get()
         .filter(Boolean);
+      const cleanedSummary = cleanExcerpt(rawSummary, '');
+      const needsEnrichment = isLowQualitySummary(cleanedSummary, title, categories);
 
       items.push({
         id: url,
         url,
         title,
-        summary: cleanExcerpt(rawSummary, `${lab.name}: ${title}`),
+        summary: needsEnrichment ? `${lab.name}: ${title}` : cleanedSummary,
+        needsSummaryEnrichment: needsEnrichment,
         publishedAt,
         categories,
         labId: lab.id,
@@ -127,12 +145,13 @@ export function parseXmlFeed(
     if (!title || !url || !publishedAt) return;
 
     const rawDesc = $el.find('description').first().text();
-    const hasExplicitSummary = Boolean(cleanExcerpt(rawDesc, ''));
     const categories = $el
       .find('category')
-      .map((__, c) => sanitizePlainText($(c).text()))
+      .map((__, c) => decodeEntities($(c).text()))
       .get()
       .filter(Boolean);
+    const cleanedSummary = cleanExcerpt(rawDesc, '');
+    const needsEnrichment = isLowQualitySummary(cleanedSummary, title, categories);
 
     const image =
       $el.find('media\\:thumbnail').attr('url') ||
@@ -143,8 +162,8 @@ export function parseXmlFeed(
       id: url,
       url,
       title,
-      summary: cleanExcerpt(rawDesc, `${lab.name}公式ブログ記事「${title}」`),
-      needsSummaryEnrichment: !hasExplicitSummary,
+      summary: needsEnrichment ? `${lab.name}公式ブログ記事「${title}」` : cleanedSummary,
+      needsSummaryEnrichment: needsEnrichment,
       publishedAt,
       categories,
       image: image ? normalizeUrl(image, baseUrl) : null,
