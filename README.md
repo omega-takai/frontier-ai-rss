@@ -1,6 +1,6 @@
-# Frontier AI Models RSS
+# Frontier AI RSS Hub
 
-主要AIラボの新モデル発表・APIアップデート・研究記事を自動収集して配信するRSSフィードです。
+IT・Webエンジニア向けに、主要AIラボ7社の新モデル発表・API更新・リリースノートを日本語要約で自動収集するRSSハブです。研究論文や企業PRなどのカテゴリ（29タグ）を自動除外し、目的別のモデル比較ベンチマーク早見表とあわせて最新動向を素早く追えます。
 
 https://omega-takai.github.io/frontier-ai-rss/
 
@@ -16,18 +16,22 @@ https://omega-takai.github.io/frontier-ai-rss/
 | **Google DeepMind & Gemini** | [`feeds/google.ja.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/google.ja.xml) | [`feeds/google.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/google.xml) |
 | **xAI** | [`feeds/xai.ja.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/xai.ja.xml) | [`feeds/xai.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/xai.xml) |
 | **Amazon** | [`feeds/amazon.ja.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/amazon.ja.xml) | [`feeds/amazon.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/amazon.xml) |
+| **Meta AI** | [`feeds/meta.ja.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/meta.ja.xml) | [`feeds/meta.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/meta.xml) |
+| **Mistral AI** | [`feeds/mistral.ja.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/mistral.ja.xml) | [`feeds/mistral.xml`](https://omega-takai.github.io/frontier-ai-rss/feeds/mistral.xml) |
 
 ※ 各ラボ別フィードも `.atom.xml` / `.json`（日本語版は `.ja.atom.xml` / `.ja.json`）に対応しています。日本語翻訳には GitHub Actions Secrets の `GEMINI_API_KEY`（Google AI Studio 無料枠 `gemini-3.5-flash-lite`）を使用します。
 
 ## 収集対象
 
-取得元と抽出ルールは [`data/sources.json`](./data/sources.json) で管理しています（12時間おきに自動更新）。
+取得元と抽出ルール（除外カテゴリ 29 タグ・モデル比較ベンチマーク 8 件を含む）は [`data/sources.json`](./data/sources.json) で管理しています（毎日 8時・13時 JST に自動更新）。
 
 - **OpenAI**: News / Developers Blog / Cookbook / ChatGPT Release Notes
 - **Anthropic**: Newsroom / Research / Engineering / Frontier Red Team
-- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog / CEO & Cloud AI Blog / Workspace Product Announcements
+- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog / CEO & Cloud AI Blog / Workspace Product Announcements / Gemini Apps Release Notes
 - **xAI**: Grok News (`grok.com/news`) / Grok Product Changelog (`Grok Build` & `Grok Bot`) / SpaceXSI News / Developer Release Notes
 - **Amazon**: Amazon Science / AWS News Blog (AI) / AWS ML Blog
+- **Meta AI**: Meta AI Blog / Engineering at Meta (AI Research) / Meta Newsroom (AI)
+- **Mistral AI**: Mistral AI News RSS
 
 ## 開発
 

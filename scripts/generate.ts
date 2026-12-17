@@ -221,8 +221,8 @@ async function main(): Promise<void> {
   for (const lab of config.labs) {
     const dedupedLabItems = labItemsMap.get(lab.id) || [];
     const labEnOutputs = buildFeedOutputs({
-      title: `${lab.name} — Frontier AI Models Feed`,
-      description: `${lab.name} (${lab.tagline}) Frontier Model & Research Releases`,
+      title: `${lab.name} — Frontier AI RSS Hub`,
+      description: `${lab.name} (${lab.tagline}) — Model, API & Release Updates`,
       siteUrl,
       pageLink: lab.homepage,
       rssPath: `feeds/${lab.id}.xml`,
@@ -234,8 +234,8 @@ async function main(): Promise<void> {
       prefixLabName: false,
     });
     const labJaOutputs = buildFeedOutputs({
-      title: `${lab.name} — Frontier AI Models Feed (日本語)`,
-      description: `${lab.name} (${lab.tagline}) の新モデル・研究リリース更新フィード`,
+      title: `${lab.name} — Frontier AI RSS Hub (日本語)`,
+      description: `${lab.name} (${lab.tagline}) の新モデル・製品・開発者向けリリース更新フィード`,
       siteUrl,
       pageLink: lab.homepage,
       rssPath: `feeds/${lab.id}.ja.xml`,

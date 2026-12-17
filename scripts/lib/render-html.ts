@@ -738,7 +738,7 @@ function renderExcludedCategoriesNotice(excludedCategories: string[]): string {
     .join('\n          ');
   return `
       <details class="mt-3 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs text-ink-muted" data-excluded-tags>
-        <summary class="cursor-pointer select-none font-medium text-ink-muted transition-colors hover:text-ink">フィルタリング適用中：研究・企業PRなど一部カテゴリ（${excludedCategories.length}タグ）を自動除外しています（一覧を表示）</summary>
+        <summary class="cursor-pointer select-none font-medium text-ink-muted transition-colors hover:text-ink">除外設定：研究・企業PRなど（${excludedCategories.length}タグ）を非表示にしています（対象タグを見る）</summary>
         <div class="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5">
           ${tagsHtml}
         </div>
@@ -938,14 +938,14 @@ export async function buildIndexHtml({
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
         <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
         <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
-        <span>12時間おき自動更新</span>
+        <span>自動更新: 毎日 <span class="font-mono font-semibold text-ink">8時</span>・<span class="font-mono font-semibold text-ink">13時</span> (JST)</span>
         <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const mainHtml = `${renderBenchmarksSection(benchmarks)}
       <section class="pt-7" aria-labelledby="recent-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 class="text-xl font-bold" id="recent-heading">最新のフロンティアモデル・研究トピック</h2>
+          <h2 class="text-xl font-bold" id="recent-heading">最新のAIモデル・リリース情報</h2>
         </div>
         <div class="mb-4.5 flex flex-wrap gap-2" role="group" aria-label="AIラボ別フィルタ">
           ${filterButtonsHtml}

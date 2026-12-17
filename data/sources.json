@@ -1,7 +1,7 @@
 {
   "site": {
-    "title": "Frontier AI Models Feed",
-    "description": "主要フロンティアAIラボ（OpenAI・Anthropic・Google DeepMind / Gemini・xAI・Amazon・Meta AI・Mistral AI）の新モデル発表・技術リリース・最先端研究を自動収集するRSSフィード",
+    "title": "Frontier AI RSS Hub — IT・Webエンジニア向けAIリリース情報",
+    "description": "主要AIラボ7社の新モデル発表・API更新・リリースノートを日本語要約で自動収集。研究論文や企業PRを除外し、実務向けベンチマーク早見表とあわせて最新動向を素早く追えるRSSハブです。",
     "language": "ja",
     "defaultBaseUrl": "https://omega-takai.github.io/frontier-ai-rss",
     "maxItemsCombined": 60,
@@ -83,7 +83,7 @@
     {
       "id": "openai",
       "name": "OpenAI",
-      "tagline": "GPT / o-series / Codex / Sora, Developer Tools & Alignment Research",
+      "tagline": "GPT / Codex / ChatGPT Release Notes & Developers Blog",
       "homepage": "https://openai.com/news",
       "badgeColor": "#10a37f",
       "sources": [
@@ -118,7 +118,7 @@
     {
       "id": "anthropic",
       "name": "Anthropic",
-      "tagline": "Claude (Opus / Sonnet / Haiku), Engineering, Red Team & Alignment Research",
+      "tagline": "Claude (Opus / Sonnet / Haiku / Fable / Mythos) & Engineering",
       "homepage": "https://www.anthropic.com/news",
       "badgeColor": "#d97757",
       "sources": [
@@ -166,7 +166,7 @@
     {
       "id": "google",
       "name": "Google DeepMind & Gemini",
-      "tagline": "Gemini / Gemma / Genie / Alpha-series, Google Research & Workspace AI",
+      "tagline": "Gemini / Gemma / Veo / Lyria, Cloud AI & Gemini Apps Release Notes",
       "homepage": "https://deepmind.google/blog/",
       "badgeColor": "#4285f4",
       "sources": [
@@ -218,7 +218,7 @@
     {
       "id": "xai",
       "name": "xAI (Grok / SpaceXSI)",
-      "tagline": "Grok Frontier Models, Grok Build, Grok Bot, Voice & Developer API Releases",
+      "tagline": "Grok Frontier Models, Grok Build, Grok Bot & Developer Release Notes",
       "homepage": "https://grok.com/news",
       "badgeColor": "#7c5cff",
       "sources": [
@@ -255,8 +255,8 @@
     },
     {
       "id": "amazon",
-      "name": "Amazon (Nova / AWS AI / Science)",
-      "tagline": "Amazon Nova / Chronos / Bedrock Frontier Models & Amazon Science",
+      "name": "Amazon (Nova / AWS AI)",
+      "tagline": "Amazon Nova / Chronos / Bedrock / Trainium & AWS AI Updates",
       "homepage": "https://www.amazon.science/",
       "badgeColor": "#c86400",
       "sources": [
@@ -284,7 +284,7 @@
     {
       "id": "meta",
       "name": "Meta AI (Llama / FAIR / MSL)",
-      "tagline": "Llama / Muse / SAM / DINO & Meta Superintelligence Labs Research",
+      "tagline": "Llama / Muse / SAM / Open-Weight Models & Engineering",
       "homepage": "https://ai.meta.com/blog/",
       "badgeColor": "#0668e1",
       "sources": [
@@ -309,7 +309,7 @@
     {
       "id": "mistral",
       "name": "Mistral AI",
-      "tagline": "Mistral Large / Devstral / Codestral / Pixtral & Frontier Open-Weight Models",
+      "tagline": "Mistral Large / Devstral / Codestral / Le Chat & Open-Weight Models",
       "homepage": "https://mistral.ai/news",
       "badgeColor": "#f97316",
       "sources": [
