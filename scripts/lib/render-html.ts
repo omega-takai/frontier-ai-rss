@@ -19,6 +19,16 @@ interface RenderShellParams {
   rootPrefix: string;
   heroExtraHtml?: string;
   mainHtml: string;
+  jsonLd?: Record<string, unknown>;
+}
+
+function serializeJsonLd(data: Record<string, unknown>): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 const require = createRequire(import.meta.url);
@@ -217,6 +227,7 @@ async function renderShell({
   rootPrefix,
   heroExtraHtml = '',
   mainHtml,
+  jsonLd,
 }: RenderShellParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
   const canonicalUrl = activePage === 'all' ? `${base}/` : `${base}/labs/`;
@@ -653,7 +664,7 @@ async function renderShell({
   <meta name="twitter:description" content="${esc(siteConfig.description)}">
   <meta name="twitter:image" content="${esc(ogImageUrl)}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e85d1f'/%3E%3Ccircle cx='10' cy='22' r='3' fill='white'/%3E%3Cpath d='M7 13a12 12 0 0 1 12 12M7 7a18 18 0 0 1 18 18' stroke='white' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
-  ${autodiscoveryLinks}
+  ${autodiscoveryLinks}${jsonLd ? `\n  <script type="application/ld+json">${serializeJsonLd(jsonLd)}</script>` : ''}
   <style>${compiledCss}</style>
 </head>
 ${bodyMarkup}
@@ -956,6 +967,54 @@ export async function buildIndexHtml({
         ${dateJumpPopoverHtml}
       </section>`;
 
+  const jsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${base}/#website`,
+        url: `${base}/`,
+        name: siteConfig.title,
+        description: siteConfig.description,
+        inLanguage: 'ja',
+      },
+      {
+        '@type': 'CollectionPage',
+        '@id': `${base}/#webpage`,
+        url: `${base}/`,
+        name: siteConfig.title,
+        description: siteConfig.description,
+        inLanguage: 'ja',
+        dateModified: latestDate.toISOString(),
+        isPartOf: { '@id': `${base}/#website` },
+        primaryImageOfPage: {
+          '@type': 'ImageObject',
+          url: `${base}/og-image.png`,
+          width: 1200,
+          height: 630,
+        },
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: Math.min(combinedItems.length, 20),
+          itemListElement: combinedItems.slice(0, 20).map((item, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            item: {
+              '@type': 'TechArticle',
+              name: item.titleJa || item.title,
+              url: item.url,
+              datePublished: item.publishedAt.toISOString(),
+              publisher: {
+                '@type': 'Organization',
+                name: item.labName,
+              },
+            },
+          })),
+        },
+      },
+    ],
+  };
+
   return renderShell({
     pageTitle: siteConfig.title,
     siteConfig,
@@ -965,6 +1024,7 @@ export async function buildIndexHtml({
     rootPrefix: './',
     heroExtraHtml,
     mainHtml,
+    jsonLd,
   });
 }
 
@@ -1105,8 +1165,70 @@ export async function buildLabsHtml({
         </div>
       </section>`;
 
+  const pageTitle = `ラボ別フィード一覧 — ${siteConfig.title}`;
+  const jsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${base}/#website`,
+        url: `${base}/`,
+        name: siteConfig.title,
+        description: siteConfig.description,
+        inLanguage: 'ja',
+      },
+      {
+        '@type': 'CollectionPage',
+        '@id': `${base}/labs/#webpage`,
+        url: `${base}/labs/`,
+        name: pageTitle,
+        description: siteConfig.description,
+        inLanguage: 'ja',
+        dateModified: checkedAt.toISOString(),
+        isPartOf: { '@id': `${base}/#website` },
+        primaryImageOfPage: {
+          '@type': 'ImageObject',
+          url: `${base}/og-image.png`,
+          width: 1200,
+          height: 630,
+        },
+        breadcrumb: {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              name: siteConfig.title,
+              item: `${base}/`,
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              name: 'ラボ別フィード一覧',
+              item: `${base}/labs/`,
+            },
+          ],
+        },
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: labs.length,
+          itemListElement: labs.map((lab, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            item: {
+              '@type': 'Organization',
+              name: lab.name,
+              url: lab.homepage,
+              description: lab.tagline,
+            },
+          })),
+        },
+      },
+    ],
+  };
+
   return renderShell({
-    pageTitle: `ラボ別フィード一覧 — ${siteConfig.title}`,
+    pageTitle,
     siteConfig,
     siteUrl,
     labs,
@@ -1114,6 +1236,7 @@ export async function buildLabsHtml({
     rootPrefix: '../',
     heroExtraHtml,
     mainHtml,
+    jsonLd,
   });
 }
 

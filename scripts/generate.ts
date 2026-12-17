@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { collectSourceItems } from './lib/collect.ts';
 import { evaluateFrontierRelevance } from './lib/filter.ts';
 import { enrichItemsWithOgp } from './lib/ogp.ts';
-import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from './lib/render-feeds.ts';
+import { buildFeedOutputs, buildOpml, clampFuturePublishedAt, sortAndDedupeItems } from './lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from './lib/render-html.ts';
 import { buildStepSummaryMarkdown, detectNewItems, loadPreviousBaseline } from './lib/summary.ts';
 import { seedTranslationsFromDeployedFeeds, translateItemsToJapanese } from './lib/translate.ts';
@@ -183,7 +183,10 @@ async function main(): Promise<void> {
     allFilteredItems.push(...dedupedLabItems);
   }
 
-  // Enrich filtered items across all labs with OGP images & missing descriptions (cached in .cache/ogp-cache.json)
+  const nowMs = Date.now();
+  const checkedAt = new Date(nowMs);
+
+  // Enrich filtered items across all labs with OGP images, missing descriptions & precise dates (cached in .cache/ogp-cache.json)
   if (!args.fixturesDir && !args.skipOgp) {
     const ogpStats = await enrichItemsWithOgp(allFilteredItems, {
       cacheFile: args.cacheFile,
@@ -191,8 +194,19 @@ async function main(): Promise<void> {
       maxAgeDays: 30,
     });
     console.log(
-      `[ogp] Enriched ${ogpStats.enrichedImages} images & ${ogpStats.enrichedSummaries} summaries ` +
+      `[ogp] Enriched ${ogpStats.enrichedImages} images, ${ogpStats.enrichedSummaries} summaries & ${ogpStats.enrichedDates ?? 0} dates ` +
         `(fetched ${ogpStats.fetchedPages} pages, errors ${ogpStats.fetchErrors}, pruned ${ogpStats.prunedEntries} stale entries)`
+    );
+  }
+
+  // Clamp any future timestamps and re-sort per-lab lists after OGP date enrichment
+  for (const item of allFilteredItems) {
+    item.publishedAt = clampFuturePublishedAt(item.publishedAt, nowMs);
+  }
+  for (const [labId, labItems] of labItemsMap.entries()) {
+    labItemsMap.set(
+      labId,
+      sortAndDedupeItems(labItems, config.site.maxItemsPerLab || 30, undefined, nowMs)
     );
   }
 
@@ -260,7 +274,8 @@ async function main(): Promise<void> {
   const combinedItems = sortAndDedupeItems(
     allFilteredItems,
     config.site.maxItemsCombined || 60,
-    config.site.maxItemsPerLabCombined
+    config.site.maxItemsPerLabCombined,
+    nowMs
   );
 
   // Guard: never overwrite GitHub Pages with an empty feed if scraping broke across sources (Guide §2.3 & §3.6)
@@ -315,7 +330,6 @@ async function main(): Promise<void> {
     feedLanguage: 'ja',
   });
 
-  const checkedAt = new Date();
   const [indexHtml, labsHtml] = await Promise.all([
     buildIndexHtml({
       siteConfig: config.site,

@@ -36,6 +36,13 @@ function mergeDuplicateFeedItem(target: FeedItem, source: FeedItem): void {
 }
 
 /**
+ * Prevent feed timestamps in the future from appearing above current releases by clamping to `nowMs`.
+ */
+export function clampFuturePublishedAt(date: Date, nowMs = Date.now()): Date {
+  return date.getTime() > nowMs ? new Date(nowMs) : date;
+}
+
+/**
  * Sort items deterministically: newest first, then URL ascending as tie-breaker.
  * Deduplicates by canonical `id` (URL) and by normalized title within the same lab (within 14 days)
  * to collapse cross-posted blog entries (e.g., `blog.google` + `deepmind.google`).
@@ -43,16 +50,21 @@ function mergeDuplicateFeedItem(target: FeedItem, source: FeedItem): void {
 export function sortAndDedupeItems(
   items: FeedItem[],
   limit = 50,
-  maxItemsPerLab?: number
+  maxItemsPerLab?: number,
+  nowMs?: number
 ): FeedItem[] {
   const byId = new Map<string, FeedItem>();
   for (const item of items) {
-    const existing = byId.get(item.id);
+    const normalizedItem: FeedItem =
+      nowMs !== undefined
+        ? { ...item, publishedAt: clampFuturePublishedAt(item.publishedAt, nowMs) }
+        : { ...item };
+    const existing = byId.get(normalizedItem.id);
     if (!existing) {
-      byId.set(item.id, { ...item });
+      byId.set(normalizedItem.id, normalizedItem);
       continue;
     }
-    mergeDuplicateFeedItem(existing, item);
+    mergeDuplicateFeedItem(existing, normalizedItem);
   }
 
   const sortedById = [...byId.values()].sort((a, b) => {

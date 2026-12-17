@@ -10,7 +10,12 @@ import { fileURLToPath } from 'node:url';
 
 import { collectSourceItems } from '../scripts/lib/collect.ts';
 import { evaluateFrontierRelevance } from '../scripts/lib/filter.ts';
-import { canonicalOgpPageUrl, extractOgpFromHtml, pruneOgpCacheEntries } from '../scripts/lib/ogp.ts';
+import {
+  applyOgpPublishedAt,
+  canonicalOgpPageUrl,
+  extractOgpFromHtml,
+  pruneOgpCacheEntries,
+} from '../scripts/lib/ogp.ts';
 import {
   normalizeUrl,
   parseAnthropicHtml,
@@ -20,7 +25,7 @@ import {
   parseMetaAiBlogHtml,
   parseXmlFeed,
 } from '../scripts/lib/parsers.ts';
-import { buildFeedOutputs, buildOpml, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
+import { buildFeedOutputs, buildOpml, clampFuturePublishedAt, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.ts';
 import {
@@ -1484,4 +1489,162 @@ test('parseGeminiReleaseNotesHtml extracts dated release note entries and source
   const rnSource = googleLab.sources.find((s) => s.type === 'gemini-release-notes-html');
   assert.ok(rnSource);
   assert.equal(rnSource.url, 'https://gemini.google/release-notes/?hl=en');
+});
+
+test('buildIndexHtml and buildLabsHtml embed valid escaped Schema.org JSON-LD metadata', async () => {
+  const sampleItem: FeedItem = {
+    id: 'https://openai.com/index/gpt-6',
+    url: 'https://openai.com/index/gpt-6',
+    title: 'Introducing GPT-6 </script><script>alert(1)</script>',
+    titleJa: 'GPT-6 発表 </script><script>alert(1)</script>',
+    summary: 'Our newest frontier model.',
+    publishedAt: new Date('2026-12-15T12:00:00Z'),
+    categories: ['Models'],
+    matchedTags: ['GPT'],
+    labId: 'openai',
+    labName: 'OpenAI',
+    labHomepage: 'https://openai.com/news',
+  };
+  const labs = [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      tagline: 'GPT / Codex / ChatGPT Release Notes',
+      homepage: 'https://openai.com/news',
+      badgeColor: '#10a37f',
+      sources: [
+        { type: 'rss' as const, url: 'https://openai.com/news/rss.xml', label: 'OpenAI News RSS' },
+      ],
+    },
+  ];
+  const siteConfig = {
+    title: 'Frontier AI RSS Hub',
+    description: 'IT・Webエンジニア向けAIリリースハブ',
+  };
+
+  const indexHtml = await buildIndexHtml({
+    siteConfig,
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    combinedItems: [sampleItem],
+    latestDate: sampleItem.publishedAt,
+    checkedAt: new Date('2026-12-16T00:00:00Z'),
+  });
+
+  const indexLdMatches = [...indexHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.equal(indexLdMatches.length, 1);
+  assert.ok(!indexLdMatches[0][1].includes('</script>'));
+
+  const indexLd = JSON.parse(indexLdMatches[0][1]) as {
+    '@context': string;
+    '@graph': Array<Record<string, unknown>>;
+  };
+  assert.equal(indexLd['@context'], 'https://schema.org');
+  const website = indexLd['@graph'].find((n) => n['@type'] === 'WebSite');
+  const collectionPage = indexLd['@graph'].find((n) => n['@type'] === 'CollectionPage') as
+    | { mainEntity?: { '@type': string; itemListElement?: Array<{ item?: { name?: string; url?: string } }> } }
+    | undefined;
+  assert.ok(website);
+  assert.equal(website.name, 'Frontier AI RSS Hub');
+  assert.ok(collectionPage);
+  assert.equal(collectionPage.mainEntity?.['@type'], 'ItemList');
+  assert.equal(collectionPage.mainEntity?.itemListElement?.[0]?.item?.name, sampleItem.titleJa);
+  assert.equal(collectionPage.mainEntity?.itemListElement?.[0]?.item?.url, sampleItem.url);
+
+  const labsHtml = await buildLabsHtml({
+    siteConfig,
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs,
+    labItemsMap: new Map([['openai', [sampleItem]]]),
+    checkedAt: new Date('2026-12-16T00:00:00Z'),
+  });
+
+  const labsLdMatches = [...labsHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.equal(labsLdMatches.length, 1);
+
+  const labsLd = JSON.parse(labsLdMatches[0][1]) as {
+    '@context': string;
+    '@graph': Array<Record<string, unknown>>;
+  };
+  assert.equal(labsLd['@context'], 'https://schema.org');
+  const labsCollection = labsLd['@graph'].find((n) => n['@type'] === 'CollectionPage') as
+    | {
+        breadcrumb?: { '@type': string; itemListElement?: Array<Record<string, unknown>> };
+        mainEntity?: { '@type': string; itemListElement?: Array<{ item?: { name?: string; url?: string } }> };
+      }
+    | undefined;
+  assert.ok(labsCollection);
+  assert.equal(labsCollection.breadcrumb?.['@type'], 'BreadcrumbList');
+  assert.equal(labsCollection.breadcrumb?.itemListElement?.length, 2);
+  assert.equal(labsCollection.mainEntity?.['@type'], 'ItemList');
+  assert.equal(labsCollection.mainEntity?.itemListElement?.[0]?.item?.name, 'OpenAI');
+  assert.equal(labsCollection.mainEntity?.itemListElement?.[0]?.item?.url, 'https://openai.com/news');
+});
+
+test('extractOgpFromHtml and applyOgpPublishedAt enrich precise dates from JSON-LD/meta and clampFuturePublishedAt caps future dates', () => {
+  // 1. JSON-LD precise datePublished
+  const jsonLdHtml = `<!doctype html><html><head>
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"NewsArticle","datePublished":"2026-12-16T10:00:38+00:00","dateModified":"2026-12-16T23:55:28+00:00"}]}</script>
+  </head><body></body></html>`;
+  const ogpJsonLd = extractOgpFromHtml(jsonLdHtml, 'https://about.fb.com/news/2026/12/post/');
+  assert.equal(ogpJsonLd.publishedAt, '2026-12-16T10:00:38.000Z');
+
+  // 2. Anthropic style: datePublished is midnight UTC, dateModified is same-day precise timestamp
+  const anthropicHtml = `<!doctype html><html><head>
+    <meta property="article:published_time" content="2026-12-16T00:00:00.000Z"/>
+    <meta property="article:modified_time" content="2026-12-16T15:50:13.276Z"/>
+    <script type="application/ld+json">{"@type":"Article","datePublished":"2026-12-16T00:00:00.000Z","dateModified":"2026-12-16T15:50:13.276Z"}</script>
+  </head><body></body></html>`;
+  const ogpAnthropic = extractOgpFromHtml(anthropicHtml, 'https://www.anthropic.com/news/model-hardware-standard-arm');
+  assert.equal(ogpAnthropic.publishedAt, '2026-12-16T15:50:13.276Z');
+
+  // 3. Google Workspace style: meta published_time with timezone offset
+  const workspaceHtml = `<!doctype html><html><head>
+    <meta name="published_time" content="2026-12-16T16:13:23+0900">
+    <script type="application/ld+json">{"@type":"BlogPosting","datePublished":"2026-12-16"}</script>
+  </head><body></body></html>`;
+  const ogpWorkspace = extractOgpFromHtml(workspaceHtml, 'https://workspace.google.com/blog/product-announcements/post');
+  assert.equal(ogpWorkspace.publishedAt, '2026-12-16T07:13:23.000Z');
+
+  // 4. applyOgpPublishedAt guards
+  const nowMs = Date.parse('2026-12-17T02:00:00Z');
+  const makeItem = (overrides: Partial<FeedItem> = {}): FeedItem => ({
+    id: 'https://www.anthropic.com/news/model-hardware-standard-arm',
+    url: 'https://www.anthropic.com/news/model-hardware-standard-arm',
+    title: 'Sample',
+    summary: 'Summary',
+    publishedAt: new Date('2026-12-16T00:00:00.000Z'),
+    categories: [],
+    labId: 'anthropic',
+    labName: 'Anthropic',
+    ...overrides,
+  });
+
+  // Valid enrichment on midnight UTC article within 3 days and <= nowMs
+  const midnightItem = makeItem();
+  assert.equal(applyOgpPublishedAt(midnightItem, '2026-12-16T15:50:13.276Z', nowMs), true);
+  assert.equal(midnightItem.publishedAt.toISOString(), '2026-12-16T15:50:13.276Z');
+
+  // Fragment URLs (release notes) must NOT be overwritten
+  const fragmentItem = makeItem({
+    id: 'https://gemini.google/release-notes/#2026-12-15-foo',
+    url: 'https://gemini.google/release-notes/#2026-12-15-foo',
+    publishedAt: new Date('2026-12-15T00:00:00.000Z'),
+  });
+  assert.equal(applyOgpPublishedAt(fragmentItem, '2026-12-16T12:00:00.000Z', nowMs), false);
+  assert.equal(fragmentItem.publishedAt.toISOString(), '2026-12-15T00:00:00.000Z');
+
+  // >3 days drift must NOT overwrite
+  const staleDriftItem = makeItem({ publishedAt: new Date('2026-12-01T00:00:00.000Z') });
+  assert.equal(applyOgpPublishedAt(staleDriftItem, '2026-12-16T15:50:13.276Z', nowMs), false);
+
+  // Future OGP timestamp (> nowMs) must NOT overwrite
+  const futureOgpItem = makeItem();
+  assert.equal(applyOgpPublishedAt(futureOgpItem, '2026-12-17T08:00:00.000Z', nowMs), false);
+
+  // 5. clampFuturePublishedAt caps future dates to nowMs while preserving past dates
+  const pastDate = new Date('2026-12-16T12:00:00.000Z');
+  const futureDate = new Date('2026-12-17T09:00:00.000Z');
+  assert.equal(clampFuturePublishedAt(pastDate, nowMs).toISOString(), '2026-12-16T12:00:00.000Z');
+  assert.equal(clampFuturePublishedAt(futureDate, nowMs).toISOString(), '2026-12-17T02:00:00.000Z');
 });

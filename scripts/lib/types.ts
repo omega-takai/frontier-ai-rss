@@ -161,11 +161,13 @@ export interface CollectResult {
 export interface OgpData {
   image: string | null;
   description: string | null;
+  publishedAt?: string | null;
 }
 
 export interface OgpCacheEntry {
   image: string | null;
   description?: string | null;
+  publishedAt?: string | null;
   fetchedAt: number;
 }
 
@@ -178,6 +180,7 @@ export interface OgpEnrichStats {
   prunedEntries: number;
   enrichedImages: number;
   enrichedSummaries: number;
+  enrichedDates?: number;
 }
 
 export interface TranslationCacheEntry {

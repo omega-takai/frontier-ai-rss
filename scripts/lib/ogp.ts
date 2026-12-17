@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import * as cheerio from 'cheerio';
-import { cleanExcerpt, normalizeUrl } from './parsers.ts';
+import { cleanExcerpt, normalizeUrl, parseDateSafe } from './parsers.ts';
 import type { FeedItem, OgpCacheMap, OgpData, OgpEnrichStats } from './types.ts';
 
 const OGP_USER_AGENT =
@@ -19,11 +19,119 @@ export function canonicalOgpPageUrl(rawUrl: string): string {
   return u.toString();
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_DATE_ENRICH_DRIFT_MS = 3 * DAY_MS;
+
+function isUtcMidnight(date: Date): boolean {
+  return (
+    date.getUTCHours() === 0 &&
+    date.getUTCMinutes() === 0 &&
+    date.getUTCSeconds() === 0 &&
+    date.getUTCMilliseconds() === 0
+  );
+}
+
+function isPreciseTimestampString(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!/T\d{2}:\d{2}/.test(trimmed)) return false;
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) return false;
+  const d = parseDateSafe(trimmed);
+  return Boolean(d && !isUtcMidnight(d));
+}
+
+function collectJsonLdDates(node: unknown, pubList: string[], modList: string[]): void {
+  if (!node) return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectJsonLdDates(item, pubList, modList);
+    return;
+  }
+  if (typeof node !== 'object') return;
+  const obj = node as Record<string, unknown>;
+  if (typeof obj.datePublished === 'string') pubList.push(obj.datePublished);
+  if (typeof obj.dateModified === 'string') modList.push(obj.dateModified);
+  for (const val of Object.values(obj)) {
+    if (val && typeof val === 'object') {
+      collectJsonLdDates(val, pubList, modList);
+    }
+  }
+}
+
+function extractPublishedAtFromHtml($: cheerio.CheerioAPI): string | null {
+  const pubCandidates: string[] = [];
+  const modCandidates: string[] = [];
+
+  $('script[type="application/ld+json"]').each((_, el) => {
+    const raw = $(el).html() || $(el).text();
+    if (!raw?.trim()) return;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      collectJsonLdDates(parsed, pubCandidates, modCandidates);
+    } catch {
+      // Ignore malformed JSON-LD blocks
+    }
+  });
+
+  const metaPubSelectors = [
+    'meta[property="article:published_time"]',
+    'meta[name="published_time"]',
+    'meta[property="og:article:published_time"]',
+    'meta[name="pubdate"]',
+    'meta[name="publishdate"]',
+  ];
+  for (const sel of metaPubSelectors) {
+    const content = $(sel).attr('content');
+    if (content) pubCandidates.push(content);
+  }
+
+  const metaModSelectors = [
+    'meta[property="article:modified_time"]',
+    'meta[name="modified_time"]',
+  ];
+  for (const sel of metaModSelectors) {
+    const content = $(sel).attr('content');
+    if (content) modCandidates.push(content);
+  }
+
+  for (const raw of pubCandidates) {
+    if (isPreciseTimestampString(raw)) {
+      const d = parseDateSafe(raw);
+      if (d) return d.toISOString();
+    }
+  }
+
+  const baselinePubDates = pubCandidates
+    .map((raw) => parseDateSafe(raw))
+    .filter((d): d is Date => Boolean(d));
+  if (baselinePubDates.length > 0) {
+    for (const rawMod of modCandidates) {
+      if (!isPreciseTimestampString(rawMod)) continue;
+      const modDate = parseDateSafe(rawMod);
+      if (!modDate) continue;
+      if (baselinePubDates.some((pub) => Math.abs(modDate.getTime() - pub.getTime()) <= DAY_MS)) {
+        return modDate.toISOString();
+      }
+    }
+  }
+
+  let timeFallback: string | null = null;
+  $('time[datetime]').each((_, el) => {
+    if (timeFallback) return;
+    const dt = $(el).attr('datetime');
+    if (dt && isPreciseTimestampString(dt)) {
+      const d = parseDateSafe(dt);
+      if (d) timeFallback = d.toISOString();
+    }
+  });
+
+  return timeFallback;
+}
+
 /**
- * Extract `og:image` / `twitter:image` and `og:description` from an HTML document.
+ * Extract `og:image` / `twitter:image`, `og:description`, and precise `publishedAt`
+ * from an HTML document's JSON-LD / meta tags.
  */
 export function extractOgpFromHtml(html: string, pageUrl: string): OgpData {
-  if (!html) return { image: null, description: null };
+  if (!html) return { image: null, description: null, publishedAt: null };
   const $ = cheerio.load(html);
 
   const rawImage =
@@ -43,8 +151,42 @@ export function extractOgpFromHtml(html: string, pageUrl: string): OgpData {
   const image = rawImage ? normalizeUrl(rawImage, pageUrl) : null;
   const validImage = image && /^https?:\/\//i.test(image) ? image : null;
   const description = rawDesc ? cleanExcerpt(rawDesc, '') || null : null;
+  const publishedAt = extractPublishedAtFromHtml($);
 
-  return { image: validImage, description };
+  return { image: validImage, description, publishedAt };
+}
+
+/**
+ * Returns true if the item is eligible for OGP/JSON-LD publishedAt precision enrichment
+ * (single-article URL without hash fragment, and either midnight-UTC fallback or future date).
+ */
+export function shouldEnrichPublishedAt(item: FeedItem, nowMs = Date.now()): boolean {
+  try {
+    if (new URL(item.url).hash) return false;
+  } catch {
+    return false;
+  }
+  return isUtcMidnight(item.publishedAt) || item.publishedAt.getTime() > nowMs;
+}
+
+/**
+ * Enrich `item.publishedAt` with a precise timestamp extracted from JSON-LD / meta tags
+ * when eligible and within a 3-day window of the feed-listed date (never into the future).
+ */
+export function applyOgpPublishedAt(
+  item: FeedItem,
+  ogpPublishedAtIso: string | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!ogpPublishedAtIso || !shouldEnrichPublishedAt(item, nowMs)) return false;
+  const parsed = parseDateSafe(ogpPublishedAtIso);
+  if (!parsed) return false;
+  const parsedMs = parsed.getTime();
+  if (parsedMs > nowMs) return false;
+  if (Math.abs(parsedMs - item.publishedAt.getTime()) > MAX_DATE_ENRICH_DRIFT_MS) return false;
+  if (parsedMs === item.publishedAt.getTime()) return false;
+  item.publishedAt = parsed;
+  return true;
 }
 
 export interface PruneOgpOptions {
@@ -147,7 +289,9 @@ export async function enrichItemsWithOgp(
   // Identify unique canonical page URLs that still need OGP lookup
   const targets = new Set<string>();
   for (const item of items) {
-    if (item.image && !item.needsSummaryEnrichment) continue;
+    const needsImageOrSummary = !item.image || Boolean(item.needsSummaryEnrichment);
+    const needsDate = shouldEnrichPublishedAt(item, nowMs);
+    if (!needsImageOrSummary && !needsDate) continue;
     let pageUrl: string;
     try {
       pageUrl = canonicalOgpPageUrl(item.url);
@@ -157,7 +301,8 @@ export async function enrichItemsWithOgp(
     const cached = cacheEntries[pageUrl];
     if (cached && typeof cached.fetchedAt === 'number') {
       const ttl = cached.image ? HIT_TTL_MS : MISS_TTL_MS;
-      if (nowMs - cached.fetchedAt < ttl) {
+      const missingCachedDate = needsDate && cached.publishedAt === undefined;
+      if (!missingCachedDate && nowMs - cached.fetchedAt < ttl) {
         continue;
       }
     }
@@ -178,16 +323,18 @@ export async function enrichItemsWithOgp(
         cacheEntries[pageUrl] = {
           image: ogp.image,
           description: ogp.description,
+          publishedAt: ogp.publishedAt ?? null,
           fetchedAt: Date.now(),
         };
         fetchedCount += 1;
       } catch {
         errorCount += 1;
-        // Preserve previous cached image if a transient error occurred, otherwise record miss
+        // Preserve previous cached image/date if a transient error occurred, otherwise record miss
         if (!cacheEntries[pageUrl]?.image) {
           cacheEntries[pageUrl] = {
             image: null,
             description: null,
+            publishedAt: cacheEntries[pageUrl]?.publishedAt ?? null,
             fetchedAt: Date.now(),
           };
         }
@@ -200,6 +347,7 @@ export async function enrichItemsWithOgp(
   // Apply cached/fetched OGP data to items
   let enrichedImages = 0;
   let enrichedSummaries = 0;
+  let enrichedDates = 0;
   for (const item of items) {
     let pageUrl: string;
     try {
@@ -219,6 +367,9 @@ export async function enrichItemsWithOgp(
       item.needsSummaryEnrichment = false;
       enrichedSummaries += 1;
     }
+    if (applyOgpPublishedAt(item, ogp.publishedAt, nowMs)) {
+      enrichedDates += 1;
+    }
   }
 
   if (cacheFile) {
@@ -232,5 +383,6 @@ export async function enrichItemsWithOgp(
     prunedEntries: prunedCount,
     enrichedImages,
     enrichedSummaries,
+    enrichedDates,
   };
 }
