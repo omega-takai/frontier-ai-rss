@@ -1695,3 +1695,49 @@ test('filterItemsByRetention keeps items within 90-day window and falls back to 
   const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
   assert.equal(config.site.retentionDays, 90);
 });
+
+test('buildIndexHtml and buildLabsHtml render Slack /feed subscribe copy buttons with ja/en URLs', async () => {
+  const sampleItem: FeedItem = {
+    id: 'https://openai.com/index/gpt-6',
+    url: 'https://openai.com/index/gpt-6',
+    title: 'Introducing GPT-6',
+    summary: 'Our newest frontier model.',
+    publishedAt: new Date('2026-12-15T12:00:00Z'),
+    categories: ['Models'],
+    labId: 'openai',
+    labName: 'OpenAI',
+    labHomepage: 'https://openai.com/news',
+  };
+  const labs = [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      tagline: 'GPT / Codex',
+      homepage: 'https://openai.com/news',
+      badgeColor: '#10a37f',
+      sources: [],
+    },
+  ];
+  const siteConfig = { title: 'Frontier AI RSS Hub', description: 'Desc' };
+  const siteUrl = 'https://omega-takai.github.io/frontier-ai-rss';
+
+  const indexHtml = await buildIndexHtml({
+    siteConfig,
+    siteUrl,
+    labs,
+    combinedItems: [sampleItem],
+    latestDate: sampleItem.publishedAt,
+  });
+  assert.ok(indexHtml.includes('data-copy="/feed subscribe https://omega-takai.github.io/frontier-ai-rss/feed.ja.xml"'));
+  assert.ok(indexHtml.includes('data-copy-ja="/feed subscribe https://omega-takai.github.io/frontier-ai-rss/feed.ja.xml"'));
+  assert.ok(indexHtml.includes('data-copy-en="/feed subscribe https://omega-takai.github.io/frontier-ai-rss/feed.xml"'));
+
+  const labsHtml = await buildLabsHtml({
+    siteConfig,
+    siteUrl,
+    labs,
+    labItemsMap: new Map([['openai', [sampleItem]]]),
+  });
+  assert.ok(labsHtml.includes('data-copy="/feed subscribe https://omega-takai.github.io/frontier-ai-rss/feeds/openai.ja.xml"'));
+  assert.ok(labsHtml.includes('data-copy-en="/feed subscribe https://omega-takai.github.io/frontier-ai-rss/feeds/openai.xml"'));
+});

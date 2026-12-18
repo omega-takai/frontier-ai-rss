@@ -939,6 +939,7 @@ export async function buildIndexHtml({
         >
         <div class="flex flex-wrap gap-2">
           <button class="${BTN_PRIMARY}" type="button" data-copy="${esc(`${base}/feed.ja.xml`)}" data-copy-ja="${esc(`${base}/feed.ja.xml`)}" data-copy-en="${esc(`${base}/feed.xml`)}">統合RSS URLをコピー</button>
+          <button class="${BTN_BASE}" type="button" data-copy="${esc(`/feed subscribe ${base}/feed.ja.xml`)}" data-copy-ja="${esc(`/feed subscribe ${base}/feed.ja.xml`)}" data-copy-en="${esc(`/feed subscribe ${base}/feed.xml`)}" title="Slackのチャンネルに貼り付けて購読できる /feed subscribe コマンドをコピー">Slackコマンドをコピー</button>
           <a class="${BTN_OUTLINE}" href="feed.ja.xml" data-href-ja="feed.ja.xml" data-href-en="feed.xml">RSS 2.0</a>
           <a class="${BTN_BASE}" href="atom.ja.xml" data-href-ja="atom.ja.xml" data-href-en="atom.xml">Atom 1.0</a>
           <a class="${BTN_BASE}" href="feed.ja.json" data-href-ja="feed.ja.json" data-href-en="feed.json">JSON Feed</a>
@@ -1095,6 +1096,7 @@ export async function buildLabsHtml({
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-en="../feeds/${esc(lab.id)}.atom.xml">Atom</a>
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.json" data-href-ja="../feeds/${esc(lab.id)}.ja.json" data-href-en="../feeds/${esc(lab.id)}.json">JSON</a>
           <button class="${LAB_BTN_COPY}" type="button" data-copy="${esc(rssJaUrl)}" data-copy-ja="${esc(rssJaUrl)}" data-copy-en="${esc(rssEnUrl)}" aria-label="${esc(lab.name)}のRSS URLをコピー">URLコピー</button>
+          <button class="${LAB_BTN_SUBTLE}" type="button" data-copy="${esc(`/feed subscribe ${rssJaUrl}`)}" data-copy-ja="${esc(`/feed subscribe ${rssJaUrl}`)}" data-copy-en="${esc(`/feed subscribe ${rssEnUrl}`)}" aria-label="${esc(lab.name)}のSlack購読コマンドをコピー" title="Slackの /feed subscribe コマンドをコピー">Slack</button>
         </div>
       </article>`;
     })
