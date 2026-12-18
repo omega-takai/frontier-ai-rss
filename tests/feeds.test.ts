@@ -164,6 +164,28 @@ test('Rule-based frontier filter keeps model announcements & research and drops 
     config.filter
   );
   assert.equal(securityNotice.keep, false);
+
+  const startupPost = evaluateFrontierRelevance(
+    {
+      title: 'Startup program built with GPT-6',
+      url: 'https://openai.com/index/startup-program',
+      summary: 'Supporting early-stage startups.',
+      categories: ['Startup'],
+    },
+    config.filter
+  );
+  assert.equal(startupPost.keep, false);
+
+  const partnershipPost = evaluateFrontierRelevance(
+    {
+      title: 'Strategic partnership for Claude deployment',
+      url: 'https://www.anthropic.com/news/strategic-partnership',
+      summary: 'Partnering to expand enterprise adoption.',
+      categories: ['Partnerships'],
+    },
+    config.filter
+  );
+  assert.equal(partnershipPost.keep, false);
 });
 
 test('XML and JSON Feed escaping are separated cleanly and illegal control chars are stripped', async () => {
