@@ -5,7 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { collectSourceItems } from './lib/collect.ts';
 import { evaluateFrontierRelevance } from './lib/filter.ts';
 import { enrichItemsWithOgp } from './lib/ogp.ts';
-import { buildFeedOutputs, buildOpml, clampFuturePublishedAt, sortAndDedupeItems } from './lib/render-feeds.ts';
+import {
+  buildFeedOutputs,
+  buildOpml,
+  clampFuturePublishedAt,
+  filterItemsByRetention,
+  sortAndDedupeItems,
+} from './lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from './lib/render-html.ts';
 import { buildStepSummaryMarkdown, detectNewItems, loadPreviousBaseline } from './lib/summary.ts';
 import { seedTranslationsFromDeployedFeeds, translateItemsToJapanese } from './lib/translate.ts';
@@ -101,6 +107,13 @@ async function main(): Promise<void> {
   const sourceErrors: string[] = [];
   const sourceWarnings: string[] = [];
 
+  const nowMs = Date.now();
+  const checkedAt = new Date(nowMs);
+  const retentionDays = config.site.retentionDays;
+  const maxItemsPerLab = config.site.maxItemsPerLab || 100;
+  const maxItemsCombined = config.site.maxItemsCombined || 250;
+  const cacheMaxAgeDays = retentionDays ? Math.max(retentionDays + 10, 60) : 60;
+
   console.log(`[generate] Site URL: ${siteUrl}`);
   if (args.fixturesDir) {
     console.log(`[generate] Using offline fixtures from: ${args.fixturesDir}`);
@@ -170,7 +183,10 @@ async function main(): Promise<void> {
       }
     }
 
-    const dedupedLabItems = sortAndDedupeItems(filtered, config.site.maxItemsPerLab || 30);
+    const dedupedLabItems = filterItemsByRetention(
+      sortAndDedupeItems(filtered, maxItemsPerLab),
+      { retentionDays, nowMs, minFallbackItems: 3 }
+    );
     console.log(
       `  → [${lab.id}] kept ${dedupedLabItems.length} frontier-relevant items (from ${rawLabItems.length} raw)`
     );
@@ -183,15 +199,12 @@ async function main(): Promise<void> {
     allFilteredItems.push(...dedupedLabItems);
   }
 
-  const nowMs = Date.now();
-  const checkedAt = new Date(nowMs);
-
   // Enrich filtered items across all labs with OGP images, missing descriptions & precise dates (cached in .cache/ogp-cache.json)
   if (!args.fixturesDir && !args.skipOgp) {
     const ogpStats = await enrichItemsWithOgp(allFilteredItems, {
       cacheFile: args.cacheFile,
       concurrency: 6,
-      maxAgeDays: 30,
+      maxAgeDays: cacheMaxAgeDays,
     });
     console.log(
       `[ogp] Enriched ${ogpStats.enrichedImages} images, ${ogpStats.enrichedSummaries} summaries & ${ogpStats.enrichedDates ?? 0} dates ` +
@@ -206,7 +219,10 @@ async function main(): Promise<void> {
   for (const [labId, labItems] of labItemsMap.entries()) {
     labItemsMap.set(
       labId,
-      sortAndDedupeItems(labItems, config.site.maxItemsPerLab || 30, undefined, nowMs)
+      filterItemsByRetention(
+        sortAndDedupeItems(labItems, maxItemsPerLab, undefined, nowMs),
+        { retentionDays, nowMs, minFallbackItems: 3 }
+      )
     );
   }
 
@@ -223,6 +239,7 @@ async function main(): Promise<void> {
     translationStats = await translateItemsToJapanese(allFilteredItems, {
       cacheFile: args.translationCacheFile,
       seededEntries,
+      maxAgeDays: cacheMaxAgeDays,
     });
     console.log(
       `[translate] model=${translationStats.model} enabled=${translationStats.enabled} ` +
@@ -273,7 +290,7 @@ async function main(): Promise<void> {
 
   const combinedItems = sortAndDedupeItems(
     allFilteredItems,
-    config.site.maxItemsCombined || 60,
+    maxItemsCombined,
     config.site.maxItemsPerLabCombined,
     nowMs
   );
@@ -370,7 +387,7 @@ async function main(): Promise<void> {
     labs: config.labs,
     labItemsMap,
     baseline,
-    maxItemsPerLab: config.site.maxItemsPerLab || 30,
+    maxItemsPerLab,
   });
 
   if (!diffResult.hasBaseline) {

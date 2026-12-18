@@ -42,6 +42,31 @@ export function clampFuturePublishedAt(date: Date, nowMs = Date.now()): Date {
   return date.getTime() > nowMs ? new Date(nowMs) : date;
 }
 
+export interface RetentionFilterOptions {
+  retentionDays?: number;
+  nowMs?: number;
+  minFallbackItems?: number;
+}
+
+/**
+ * Keep items published within the last `retentionDays` days relative to `nowMs`.
+ * If none fall within the window and `minFallbackItems > 0`, retain the latest N items so a feed never goes empty.
+ */
+export function filterItemsByRetention(
+  items: FeedItem[],
+  { retentionDays, nowMs = Date.now(), minFallbackItems = 0 }: RetentionFilterOptions = {}
+): FeedItem[] {
+  if (!retentionDays || retentionDays <= 0) return items;
+  const cutoffMs = nowMs - retentionDays * 24 * 60 * 60 * 1000;
+  const withinWindow = items.filter((item) => item.publishedAt.getTime() >= cutoffMs);
+  if (withinWindow.length > 0 || minFallbackItems <= 0) {
+    return withinWindow;
+  }
+  return [...items]
+    .sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime())
+    .slice(0, minFallbackItems);
+}
+
 /**
  * Sort items deterministically: newest first, then URL ascending as tie-breaker.
  * Deduplicates by canonical `id` (URL) and by normalized title within the same lab (within 14 days)

@@ -4,9 +4,9 @@
     "description": "主要AIラボ7社の新モデル発表・API更新・リリースノートを日本語要約で自動収集。研究論文や企業PRを除外し、実務向けベンチマーク早見表とあわせて最新動向を素早く追えるRSSハブです。",
     "language": "ja",
     "defaultBaseUrl": "https://omega-takai.github.io/frontier-ai-rss",
-    "maxItemsCombined": 60,
-    "maxItemsPerLab": 30,
-    "maxItemsPerLabCombined": 12
+    "retentionDays": 90,
+    "maxItemsCombined": 250,
+    "maxItemsPerLab": 100
   },
   "filter": {
     "minScore": 2,

@@ -25,7 +25,13 @@ import {
   parseMetaAiBlogHtml,
   parseXmlFeed,
 } from '../scripts/lib/parsers.ts';
-import { buildFeedOutputs, buildOpml, clampFuturePublishedAt, sortAndDedupeItems } from '../scripts/lib/render-feeds.ts';
+import {
+  buildFeedOutputs,
+  buildOpml,
+  clampFuturePublishedAt,
+  filterItemsByRetention,
+  sortAndDedupeItems,
+} from '../scripts/lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.ts';
 import {
@@ -1647,4 +1653,45 @@ test('extractOgpFromHtml and applyOgpPublishedAt enrich precise dates from JSON-
   const futureDate = new Date('2026-12-17T09:00:00.000Z');
   assert.equal(clampFuturePublishedAt(pastDate, nowMs).toISOString(), '2026-12-16T12:00:00.000Z');
   assert.equal(clampFuturePublishedAt(futureDate, nowMs).toISOString(), '2026-12-17T02:00:00.000Z');
+});
+
+test('filterItemsByRetention keeps items within 90-day window and falls back to latest N when empty', async () => {
+  const nowMs = Date.parse('2026-12-18T00:00:00Z');
+  const dayMs = 24 * 60 * 60 * 1000;
+  const makeDatedItem = (id: string, daysAgo: number): FeedItem => ({
+    id: `https://example.com/${id}`,
+    url: `https://example.com/${id}`,
+    title: id,
+    summary: id,
+    publishedAt: new Date(nowMs - daysAgo * dayMs),
+    categories: [],
+    labId: 'openai',
+    labName: 'OpenAI',
+  });
+
+  const mixed = [makeDatedItem('recent-10', 10), makeDatedItem('edge-89', 89), makeDatedItem('old-95', 95)];
+  const keptMixed = filterItemsByRetention(mixed, { retentionDays: 90, nowMs, minFallbackItems: 3 });
+  assert.deepEqual(
+    keptMixed.map((it) => it.title),
+    ['recent-10', 'edge-89']
+  );
+
+  const allOld = [
+    makeDatedItem('old-100', 100),
+    makeDatedItem('old-95', 95),
+    makeDatedItem('old-120', 120),
+    makeDatedItem('old-91', 91),
+    makeDatedItem('old-150', 150),
+  ];
+  const fallback = filterItemsByRetention(allOld, { retentionDays: 90, nowMs, minFallbackItems: 3 });
+  assert.deepEqual(
+    fallback.map((it) => it.title),
+    ['old-91', 'old-95', 'old-100']
+  );
+
+  const noFallback = filterItemsByRetention(allOld, { retentionDays: 90, nowMs, minFallbackItems: 0 });
+  assert.equal(noFallback.length, 0);
+
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+  assert.equal(config.site.retentionDays, 90);
 });

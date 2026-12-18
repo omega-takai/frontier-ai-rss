@@ -3,6 +3,7 @@ export interface SiteConfig {
   description: string;
   language?: string;
   defaultBaseUrl: string;
+  retentionDays?: number;
   maxItemsCombined?: number;
   maxItemsPerLab?: number;
   maxItemsPerLabCombined?: number;

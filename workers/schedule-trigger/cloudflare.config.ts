@@ -7,6 +7,7 @@ export default defineConfig({
     name: 'frontier-ai-rss-schedule-trigger',
     entrypoint,
     compatibilityDate: '2026-12-01',
+    observability: { enabled: true },
     env: {
       GITHUB_OWNER: bindings.text('omega-takai'),
       GITHUB_REPO: bindings.text('frontier-ai-rss'),
