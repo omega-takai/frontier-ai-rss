@@ -950,7 +950,7 @@ export async function buildIndexHtml({
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
         <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
         <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
-        <span>自動更新: 毎日 <span class="font-mono font-semibold text-ink">8時</span>・<span class="font-mono font-semibold text-ink">13時</span> (JST)</span>
+        <span>自動更新: 毎日 <span class="font-mono font-semibold text-ink">8時</span>・<span class="font-mono font-semibold text-ink">18時</span> (JST)</span>
         <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 

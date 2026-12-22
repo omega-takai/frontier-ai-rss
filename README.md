@@ -23,7 +23,7 @@ https://omega-takai.github.io/frontier-ai-rss/
 
 ## 収集対象
 
-取得元と抽出ルール（除外カテゴリ 31 タグ・モデル比較ベンチマーク 8 件を含む）は [`data/sources.json`](./data/sources.json) で管理しています（毎日 8時・13時 JST に自動更新）。
+取得元と抽出ルール（除外カテゴリ 31 タグ・モデル比較ベンチマーク 8 件を含む）は [`data/sources.json`](./data/sources.json) で管理しています（毎日 8時・18時 JST に自動更新）。
 
 - **OpenAI**: News / Developers Blog / Cookbook / ChatGPT Release Notes
 - **Anthropic**: Newsroom / Research / Engineering / Frontier Red Team

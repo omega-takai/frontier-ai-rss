@@ -16,10 +16,10 @@ export default defineConfig({
       // Fine-grained PAT (Actions: write / 対象は frontier-ai-rss のみ)。値は設定ファイル外で登録する
       GITHUB_TOKEN: bindings.secret(),
     },
-    // Cron は UTC。案A: 07:37 JST / 12:47 JST
+    // Cron は UTC。07:37 JST / 18:17 JST
     triggers: [
       triggers.scheduled({ schedule: '37 22 * * *' }),
-      triggers.scheduled({ schedule: '47 3 * * *' }),
+      triggers.scheduled({ schedule: '17 9 * * *' }),
     ],
   },
 });
