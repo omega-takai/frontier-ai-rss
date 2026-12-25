@@ -1,6 +1,8 @@
 import { fetchText } from './http.ts';
 import {
   parseAnthropicHtml,
+  parseAwsReleaseNotesHtml,
+  parseGeminiApiChangelog,
   parseGeminiReleaseNotesHtml,
   parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
@@ -106,6 +108,20 @@ const PRIMARY_COLLECTORS: PrimaryCollectorMap = {
   'gemini-release-notes-html': async (source, lab, fixturesDir) => {
     const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
     return parseGeminiReleaseNotesHtml(html, {
+      canonicalBaseUrl: source.canonicalBaseUrl || source.url,
+      lab,
+    });
+  },
+  'gemini-api-changelog': async (source, lab, fixturesDir) => {
+    const raw = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
+    return parseGeminiApiChangelog(raw, {
+      canonicalBaseUrl: source.canonicalBaseUrl || source.url,
+      lab,
+    });
+  },
+  'aws-release-notes-html': async (source, lab, fixturesDir) => {
+    const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
+    return parseAwsReleaseNotesHtml(html, {
       canonicalBaseUrl: source.canonicalBaseUrl || source.url,
       lab,
     });

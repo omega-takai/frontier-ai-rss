@@ -27,9 +27,9 @@ https://omega-takai.github.io/frontier-ai-rss/
 
 - **OpenAI**: News / Developers Blog / Release Notes / Cookbook
 - **Anthropic**: Newsroom / Claude Changelog / Research / Engineering
-- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog / Cloud & Enterprise AI Blog / Workspace Product Announcements / Gemini Apps Release Notes
+- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog / Cloud & Enterprise AI Blog / Workspace Product Announcements / Gemini Apps Release Notes / Gemini API Release Notes
 - **xAI**: Grok News (`grok.com/news`) / Grok Product Changelog (`Grok Build` & `Grok Bot`) / SpaceXSI News / Developer Release Notes
-- **Amazon**: AWS News Blog (AI) / AWS ML Blog
+- **Amazon**: AWS News Blog (AI) / AWS ML Blog / Amazon Bedrock AgentCore Release Notes
 - **Meta AI**: Meta AI Blog / Engineering at Meta (AI Research)
 - **Mistral AI**: Mistral AI News RSS
 

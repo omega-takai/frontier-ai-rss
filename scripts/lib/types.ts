@@ -84,6 +84,16 @@ export interface GeminiReleaseNotesHtmlSourceConfig extends BaseSourceConfig {
   canonicalBaseUrl?: string;
 }
 
+export interface GeminiApiChangelogSourceConfig extends BaseSourceConfig {
+  type: 'gemini-api-changelog';
+  canonicalBaseUrl?: string;
+}
+
+export interface AwsReleaseNotesHtmlSourceConfig extends BaseSourceConfig {
+  type: 'aws-release-notes-html';
+  canonicalBaseUrl?: string;
+}
+
 export type SourceConfig =
   | RssSourceConfig
   | RsshubSourceConfig
@@ -93,7 +103,9 @@ export type SourceConfig =
   | XaiReleaseNotesHtmlSourceConfig
   | GoogleWorkspaceBlogHtmlSourceConfig
   | MetaAiBlogHtmlSourceConfig
-  | GeminiReleaseNotesHtmlSourceConfig;
+  | GeminiReleaseNotesHtmlSourceConfig
+  | GeminiApiChangelogSourceConfig
+  | AwsReleaseNotesHtmlSourceConfig;
 
 export interface LabSummary {
   id: string;
@@ -264,6 +276,8 @@ export const SOURCE_TYPES = [
   'google-workspace-blog-html',
   'meta-ai-blog-html',
   'gemini-release-notes-html',
+  'gemini-api-changelog',
+  'aws-release-notes-html',
 ] as const;
 
 export type SourceType = (typeof SOURCE_TYPES)[number];

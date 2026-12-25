@@ -162,7 +162,7 @@ flowchart LR
 | --- | --- | --- |
 | [`publish-feeds.yml`](../.github/workflows/publish-feeds.yml) | `workflow_dispatch`（Cloudflare Workers Cron: `07:37 / 18:17 JST`） / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ（失敗時 Heartbeat 通知付き） |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
-| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全7ラボ・全23ソース＋フォールバック経路・ベンチマークリンクの実疎通・DOM/RSS 構造検査、PR コメント・Step Summary・障害 Issue 自動連携 |
+| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全7ラボ・全25ソース＋フォールバック経路・ベンチマークリンクの実疎通・DOM/RSS 構造検査、PR コメント・Step Summary・障害 Issue 自動連携 |
 
 > **定期実行の外部化**：GitHub Actions の `on: schedule` は本環境で数時間〜十数時間の大幅遅延・間引きが発生したため（詳細は [`docs/schedule-investigation.md`](./schedule-investigation.md)）、本番の定期起動は [`workers/schedule-trigger/`](../workers/schedule-trigger) の Cloudflare Workers Cron Triggers から `workflow_dispatch` API を呼ぶ構成へ移行しました。これにより `publish-feeds.yml` から `on.schedule` を廃止でき、60日無活動による自動停止の対象外となっています。またフィード生成完了時には [`summary.ts`](../scripts/lib/summary.ts) が公開中 JSON Feed と新着差分比較（末尾30件押し出しによる誤検知ガード付き）および翻訳件数を Actions Job Summary へ出力します。
 
@@ -186,7 +186,7 @@ sequenceDiagram
     participant GH as GitHub PR / Issues
 
     Cron->>Test: 外部疎通・構造チェック実行
-    Test->>Sites: 23ソース取得 + OGP確認 + フォールバック検証 + ベンチマーク死活確認
+    Test->>Sites: 25ソース取得 + OGP確認 + フォールバック検証 + ベンチマーク死活確認
     Sites-->>Test: HTTPレスポンス (XML / HTML)
     Test-->>Report: external-test-report.json 出力
 

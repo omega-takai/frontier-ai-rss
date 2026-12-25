@@ -1,10 +1,19 @@
-import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { dirname } from 'node:path';
-import { compile } from 'tailwindcss';
-
+import { extractTailwindCandidates, getTailwindCompiler } from './html/styles.ts';
+import { renderBenchmarksSection, renderExcludedCategoriesNotice } from './html/sections.ts';
+import {
+  bi,
+  esc,
+  formatEnglishDateWithWeekday,
+  formatJapaneseDateWithWeekday,
+  formatJstDateKey,
+  formatJstSlashDateTime,
+  safeHttpUrl,
+  serializeJsonLd,
+} from './html/utils.ts';
 import { shortLabLabel } from './render-feeds.ts';
 import type { BenchmarkLink, FeedItem, LabConfig, SiteConfig } from './types.ts';
+
+export { extractTailwindCandidates, formatJstDateKey, formatJstSlashDateTime };
 
 type HtmlLabInfo = Pick<LabConfig, 'id' | 'name' | 'tagline' | 'homepage' | 'badgeColor'> &
   Partial<Pick<LabConfig, 'sources'>>;
@@ -20,202 +29,6 @@ interface RenderShellParams {
   heroExtraHtml?: string;
   mainHtml: string;
   jsonLd?: Record<string, unknown>;
-}
-
-function serializeJsonLd(data: Record<string, unknown>): string {
-  return JSON.stringify(data)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
-}
-
-const require = createRequire(import.meta.url);
-const TAILWIND_INDEX_CSS_PATH = require.resolve('tailwindcss/index.css');
-const TAILWIND_PKG_DIR = dirname(TAILWIND_INDEX_CSS_PATH);
-
-/**
- * Tailwind CSS v4 CSS-first configuration (`@theme` + `light-dark()` semantic tokens with `@media` fallback).
- * Compiled in-memory during `generate.ts` via pure-JS `tailwindcss` (zero subdependencies, zero separate build step,
- * zero client-side JS runtime, zero FOUC, zero external CDN dependency).
- */
-const TAILWIND_INPUT_CSS = `
-@import "tailwindcss";
-
-@theme {
-  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-
-  --color-canvas: var(--token-canvas);
-  --color-surface: var(--token-surface);
-  --color-surface-muted: var(--token-surface-muted);
-  --color-ink: var(--token-ink);
-  --color-ink-muted: var(--token-ink-muted);
-  --color-line: var(--token-line);
-  --color-brand: var(--token-brand);
-  --color-brand-surface: var(--token-brand-surface);
-}
-
-@layer base {
-  :root {
-    color-scheme: light dark;
-
-    --token-canvas-light: #f6f7f9;
-    --token-canvas-dark: #0d1015;
-    --token-surface-light: #ffffff;
-    --token-surface-dark: #161b22;
-    --token-surface-muted-light: #eef1f5;
-    --token-surface-muted-dark: #1f2630;
-    --token-ink-light: #15181e;
-    --token-ink-dark: #eef2f7;
-    --token-ink-muted-light: #525b68;
-    --token-ink-muted-dark: #9aa5b4;
-    --token-line-light: #d7dde5;
-    --token-line-dark: #2b3441;
-    --token-brand-light: #d94e14;
-    --token-brand-dark: #ff7f47;
-    --token-brand-surface-light: #fff1ea;
-    --token-brand-surface-dark: #2a1a13;
-
-    --token-canvas: var(--token-canvas-light);
-    --token-surface: var(--token-surface-light);
-    --token-surface-muted: var(--token-surface-muted-light);
-    --token-ink: var(--token-ink-light);
-    --token-ink-muted: var(--token-ink-muted-light);
-    --token-line: var(--token-line-light);
-    --token-brand: var(--token-brand-light);
-    --token-brand-surface: var(--token-brand-surface-light);
-
-    @media (prefers-color-scheme: dark) {
-      --token-canvas: var(--token-canvas-dark);
-      --token-surface: var(--token-surface-dark);
-      --token-surface-muted: var(--token-surface-muted-dark);
-      --token-ink: var(--token-ink-dark);
-      --token-ink-muted: var(--token-ink-muted-dark);
-      --token-line: var(--token-line-dark);
-      --token-brand: var(--token-brand-dark);
-      --token-brand-surface: var(--token-brand-surface-dark);
-    }
-
-    @supports (color: light-dark(white, black)) {
-      --token-canvas: light-dark(var(--token-canvas-light), var(--token-canvas-dark));
-      --token-surface: light-dark(var(--token-surface-light), var(--token-surface-dark));
-      --token-surface-muted: light-dark(var(--token-surface-muted-light), var(--token-surface-muted-dark));
-      --token-ink: light-dark(var(--token-ink-light), var(--token-ink-dark));
-      --token-ink-muted: light-dark(var(--token-ink-muted-light), var(--token-ink-muted-dark));
-      --token-line: light-dark(var(--token-line-light), var(--token-line-dark));
-      --token-brand: light-dark(var(--token-brand-light), var(--token-brand-dark));
-      --token-brand-surface: light-dark(var(--token-brand-surface-light), var(--token-brand-surface-dark));
-    }
-
-    accent-color: var(--token-brand);
-  }
-
-  :focus-visible {
-    outline: 2px solid var(--token-brand);
-    outline-offset: 2px;
-  }
-
-  @media (forced-colors: active) {
-    [aria-current="page"] {
-      outline: 2px solid Highlight;
-    }
-  }
-
-  /* Auto-hide date section when client-side lab filter hides every entry inside it */
-  .date-section:not(:has(.entry-row:not([hidden]))) {
-    display: none;
-  }
-
-  /* Zero-FOUC language visibility controlled by <html data-feed-lang="ja|en"> */
-  :root[data-feed-lang="ja"] [data-lang-text="en"] {
-    display: none;
-  }
-
-  :root:not([data-feed-lang="ja"]) [data-lang-text="ja"] {
-    display: none;
-  }
-}
-
-/* Anchored date-jump popover (CSS Anchor Positioning with progressive fixed fallback) */
-@supports (position-area: block-end) {
-  #date-jump-popover {
-    position-anchor: --active-date-trigger;
-    inset: auto;
-    margin: 0;
-    margin-block-start: 6px;
-    position-area: block-end span-inline-end;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-  }
-}
-
-@supports not (position-area: block-end) {
-  #date-jump-popover {
-    position: fixed;
-    inset: auto;
-    margin: 0;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  @supports selector(:popover-open) {
-    #date-jump-popover {
-      opacity: 0;
-      transition: opacity 0.14s ease, display 0.14s ease allow-discrete, overlay 0.14s ease allow-discrete;
-    }
-
-    #date-jump-popover:popover-open {
-      opacity: 1;
-    }
-
-    @starting-style {
-      #date-jump-popover:popover-open {
-        opacity: 0;
-      }
-    }
-  }
-}
-`;
-
-type TailwindCompiler = Awaited<ReturnType<typeof compile>>;
-let cachedCompilerPromise: Promise<TailwindCompiler> | null = null;
-
-function getTailwindCompiler(): Promise<TailwindCompiler> {
-  if (!cachedCompilerPromise) {
-    cachedCompilerPromise = (async () => {
-      const twIndexContent = await readFile(TAILWIND_INDEX_CSS_PATH, 'utf8');
-      return compile(TAILWIND_INPUT_CSS, {
-        base: TAILWIND_PKG_DIR,
-        loadStylesheet: async (id, base) => {
-          if (id === 'tailwindcss' || id === 'tailwindcss/index.css') {
-            return {
-              path: TAILWIND_INDEX_CSS_PATH,
-              base: TAILWIND_PKG_DIR,
-              content: twIndexContent,
-            };
-          }
-          throw new Error(`Unexpected stylesheet import "${id}" from "${base}"`);
-        },
-      });
-    })();
-  }
-  return cachedCompilerPromise;
-}
-
-/**
- * Extract unique sorted Tailwind utility candidates from `class="..."` attributes in rendered HTML.
- */
-export function extractTailwindCandidates(htmlFragment: string): string[] {
-  const candidates = new Set<string>();
-  const classAttrRe = /\bclass="([^"]*)"/g;
-  let match: RegExpExecArray | null;
-  while ((match = classAttrRe.exec(htmlFragment)) !== null) {
-    for (const token of match[1].split(/\s+/)) {
-      if (token) candidates.add(token);
-    }
-  }
-  return [...candidates].sort();
 }
 
 async function renderShell({
@@ -254,7 +67,7 @@ async function renderShell({
     'inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-transparent px-3 py-1 text-xs font-semibold text-ink-muted transition-colors hover:text-ink aria-pressed:border-brand aria-pressed:bg-brand-surface aria-pressed:font-extrabold aria-pressed:text-brand aria-pressed:shadow-2xs';
 
   const bodyMarkup = `<body class="min-h-dvh bg-canvas font-sans leading-relaxed text-ink antialiased">
-  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand focus:px-3.5 focus:py-2 focus:text-sm focus:font-bold focus:text-white">メインコンテンツへスキップ</a>
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand focus:px-3.5 focus:py-2 focus:text-sm focus:font-bold focus:text-white">${bi('メインコンテンツへスキップ', 'Skip to main content')}</a>
   <div id="copy-status-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="mx-auto w-full max-w-5xl px-5 pb-20">
     <header class="border-b border-line pt-7 pb-6">
@@ -268,8 +81,8 @@ async function renderShell({
         <div class="flex flex-wrap items-center gap-2">
           <nav aria-label="ページ切替">
             <ul class="flex flex-wrap gap-1 rounded-xl border border-line bg-surface-muted p-1">
-              <li><a class="${navLinkClass}" href="${esc(allHref)}"${activePage === 'all' ? ' aria-current="page"' : ''}>すべてのフィード</a></li>
-              <li><a class="${navLinkClass}" href="${esc(labsHref)}"${activePage === 'labs' ? ' aria-current="page"' : ''}>ラボ別フィード一覧</a></li>
+              <li><a class="${navLinkClass}" href="${esc(allHref)}" data-text-ja="すべてのフィード" data-text-en="All Feeds"${activePage === 'all' ? ' aria-current="page"' : ''}>すべてのフィード</a></li>
+              <li><a class="${navLinkClass}" href="${esc(labsHref)}" data-text-ja="ラボ別フィード一覧" data-text-en="Per-Lab Feeds"${activePage === 'labs' ? ' aria-current="page"' : ''}>ラボ別フィード一覧</a></li>
             </ul>
           </nav>
           <div class="flex items-center gap-1 rounded-xl border border-line bg-surface-muted p-1" role="group" aria-label="フィード言語切替">
@@ -286,7 +99,7 @@ async function renderShell({
     </main>
 
     <footer class="mt-12 flex flex-wrap justify-between gap-2.5 border-t border-line pt-5 text-xs text-ink-muted">
-      <span>タイトル・リンク・短い抜粋のみを配信しています。各記事の著作権は元のAIラボに帰属します。</span>
+      <span>${bi('タイトル・リンク・短い抜粋のみを配信しています。各記事の著作権は元のAIラボに帰属します。', 'Publishes titles, links, and short excerpts only. Original rights belong to respective AI labs.')}</span>
       <span>Powered by Node.js <code class="font-mono">feed</code> + Tailwind CSS v4 + GitHub Pages</span>
     </footer>
   </div>
@@ -298,6 +111,7 @@ async function renderShell({
       var langInputs = document.querySelectorAll('[data-value-ja][data-value-en]');
       var langCopyButtons = document.querySelectorAll('[data-copy-ja][data-copy-en]');
       var langLinks = document.querySelectorAll('[data-href-ja][data-href-en]');
+      var langTexts = document.querySelectorAll('[data-text-ja][data-text-en]');
 
       function applyFeedLanguage(rawLang, persist) {
         var lang = rawLang === 'en' ? 'en' : 'ja';
@@ -320,6 +134,10 @@ async function renderShell({
           if (nextHref) el.setAttribute('href', nextHref);
           var nextDownload = el.getAttribute(lang === 'ja' ? 'data-download-ja' : 'data-download-en');
           if (nextDownload) el.setAttribute('download', nextDownload);
+        });
+        langTexts.forEach(function (el) {
+          var nextText = el.getAttribute(lang === 'ja' ? 'data-text-ja' : 'data-text-en');
+          if (nextText) el.textContent = nextText;
         });
         if (persist) {
           try {
@@ -692,79 +510,6 @@ export interface BuildIndexHtmlParams {
   benchmarks?: BenchmarkLink[];
 }
 
-function renderBenchmarksSection(benchmarks: BenchmarkLink[]): string {
-  if (benchmarks.length === 0) return '';
-
-  const byCategory = new Map<string, BenchmarkLink[]>();
-  for (const b of benchmarks) {
-    const group = byCategory.get(b.category);
-    if (group) {
-      group.push(b);
-    } else {
-      byCategory.set(b.category, [b]);
-    }
-  }
-
-  const categoryCardsHtml = [...byCategory.entries()]
-    .map(([category, items]) => {
-      const linksHtml = items
-        .map(
-          (b) => `
-            <li>
-              <a class="group -mx-2 block rounded-lg px-2 py-1.5 no-underline transition-colors hover:bg-surface-muted" href="${esc(safeHttpUrl(b.url))}" target="_blank" rel="noopener noreferrer" title="${esc(b.description)}">
-                <span class="block text-xs font-semibold text-ink transition-colors group-hover:text-brand">${esc(b.name)} ↗</span>
-                <p class="line-clamp-1 text-[11px] text-ink-muted">${esc(b.description)}</p>
-              </a>
-            </li>`
-        )
-        .join('\n');
-
-      return `
-        <div class="rounded-xl border border-line bg-surface p-3">
-          <h3 class="mb-2 text-xs font-bold text-ink-muted">${esc(category)}</h3>
-          <ul class="flex flex-col gap-1.5">
-            ${linksHtml}
-          </ul>
-        </div>`;
-    })
-    .join('\n');
-
-  return `
-      <section class="border-b border-line pt-5 pb-5" id="benchmarks" aria-labelledby="benchmarks-heading" data-benchmarks-section>
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-bold text-ink" id="benchmarks-heading">モデル比較ベンチマーク早見表 (${benchmarks.length}件)</h2>
-          <details class="text-xs text-ink-muted">
-            <summary class="cursor-pointer select-none font-medium text-brand hover:underline">おすすめのチェック手順</summary>
-            <ol class="mt-2 list-inside list-decimal space-y-1 rounded-lg border border-line bg-surface p-3 text-ink-muted">
-              <li>まず <strong class="font-semibold text-ink">LMArena</strong> と <strong class="font-semibold text-ink">Artificial Analysis</strong> で、候補モデルの「総合力・価格・速度」のバランスを把握する。</li>
-              <li>コーディング用途なら <strong class="font-semibold text-ink">BuildBench (旧 CursorBench)</strong> を確認し、実務での強さをチェックする。</li>
-              <li>最終的には、候補を2〜3モデルに絞って自分の実務プロンプトで試す。</li>
-            </ol>
-          </details>
-        </div>
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          ${categoryCardsHtml}
-        </div>
-      </section>`;
-}
-
-function renderExcludedCategoriesNotice(excludedCategories: string[]): string {
-  if (excludedCategories.length === 0) return '';
-  const tagsHtml = excludedCategories
-    .map(
-      (tag) =>
-        `<span class="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-muted">${esc(tag)}</span>`
-    )
-    .join('\n          ');
-  return `
-      <details class="mt-3 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs text-ink-muted" data-excluded-tags>
-        <summary class="cursor-pointer select-none font-medium text-ink-muted transition-colors hover:text-ink">除外設定：研究・企業PRなど（${excludedCategories.length}タグ）を非表示にしています（対象タグを見る）</summary>
-        <div class="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5">
-          ${tagsHtml}
-        </div>
-      </details>`;
-}
-
 const BTN_BASE =
   'inline-flex min-h-9.5 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-semibold text-ink transition-colors hover:border-brand';
 const BTN_PRIMARY =
@@ -792,7 +537,7 @@ export async function buildIndexHtml({
   const checkedJst = formatJstSlashDateTime(checkedAt);
 
   const filterButtonsHtml = [
-    `<button class="${PILL_CLASS}" type="button" data-filter="all" aria-pressed="true">すべて (${combinedItems.length})</button>`,
+    `<button class="${PILL_CLASS}" type="button" data-filter="all" aria-pressed="true">${bi(`すべて (${combinedItems.length})`, `All (${combinedItems.length})`)}</button>`,
     ...labs.map((lab) => {
       const count = combinedItems.filter((i) => i.labId === lab.id).length;
       return `<button class="${PILL_CLASS}" type="button" data-filter="${esc(lab.id)}" aria-pressed="false">${esc(shortLabLabel(lab.id, lab.name))} (${count})</button>`;
@@ -816,7 +561,8 @@ export async function buildIndexHtml({
   const dateSectionsHtml = [...groupedByDate.entries()]
     .map(([dateKey, dayItems]) => {
       const headingId = `date-${dateKey}`;
-      const humanDate = formatJapaneseDateWithWeekday(dateKey);
+      const humanDateJa = formatJapaneseDateWithWeekday(dateKey);
+      const humanDateEn = formatEnglishDateWithWeekday(dateKey);
       const rowsHtml = dayItems
         .map((item) => {
           const badgeColor = labColorMap[item.labId] || '#6366f1';
@@ -869,7 +615,7 @@ export async function buildIndexHtml({
                 aria-expanded="false"
               >
                 <span class="size-2 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
-                <time datetime="${esc(dateKey)}">${esc(humanDate)}</time>
+                <time datetime="${esc(dateKey)}">${bi(humanDateJa, humanDateEn)}</time>
                 <svg class="size-3.5 shrink-0 text-ink-muted transition-transform group-hover:text-brand group-aria-expanded:rotate-180 group-aria-expanded:text-brand" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M4 6l4 4 4-4" />
                 </svg>
@@ -898,13 +644,13 @@ export async function buildIndexHtml({
         class="w-72 max-w-[calc(100dvw-24px)] rounded-xl border border-line bg-surface p-2 text-ink shadow-lg"
       >
         <div class="px-2.5 py-1.5 text-xs font-bold tracking-wide text-ink-muted">
-          日付へジャンプ
+          ${bi('日付へジャンプ', 'Jump to date')}
         </div>
         ${
           dateEntries.length >= 3
             ? `<div class="mb-1 flex gap-1.5 px-1">
-          <button type="button" data-jump-shortcut="newest" class="${shortcutClass}">↑ 最新の日付</button>
-          <button type="button" data-jump-shortcut="oldest" class="${shortcutClass}">↓ 最古の日付</button>
+          <button type="button" data-jump-shortcut="newest" class="${shortcutClass}">${bi('↑ 最新の日付', '↑ Newest')}</button>
+          <button type="button" data-jump-shortcut="oldest" class="${shortcutClass}">${bi('↓ 最古の日付', '↓ Oldest')}</button>
         </div>
         <hr aria-hidden="true" class="my-1 border-t border-line">`
             : ''
@@ -913,7 +659,8 @@ export async function buildIndexHtml({
           <ul class="flex flex-col gap-0.5" id="dateJumpList">
             ${dateEntries
               .map(([dateKey, dayItems]) => {
-                const humanDate = formatJapaneseDateWithWeekday(dateKey);
+                const humanDateJa = formatJapaneseDateWithWeekday(dateKey);
+                const humanDateEn = formatEnglishDateWithWeekday(dateKey);
                 return `<li data-jump-item="${esc(dateKey)}">
               <a
                 href="#date-${esc(dateKey)}"
@@ -923,7 +670,7 @@ export async function buildIndexHtml({
               >
                 <span class="inline-flex items-center gap-2">
                   <span data-jump-check hidden aria-hidden="true" class="font-mono text-xs font-extrabold text-brand">✓</span>
-                  <span>${esc(humanDate)}</span>
+                  <span>${bi(humanDateJa, humanDateEn)}</span>
                 </span>
                 <span class="rounded-full bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-ink-muted" data-jump-count="${esc(dateKey)}">${dayItems.length}件</span>
               </a>
@@ -950,26 +697,26 @@ export async function buildIndexHtml({
           data-value-en="${esc(`${base}/feed.xml`)}"
         >
         <div class="flex flex-wrap gap-2">
-          <button class="${BTN_PRIMARY}" type="button" data-copy="${esc(`${base}/feed.ja.xml`)}" data-copy-ja="${esc(`${base}/feed.ja.xml`)}" data-copy-en="${esc(`${base}/feed.xml`)}">統合RSS URLをコピー</button>
-          <button class="${BTN_BASE}" type="button" data-copy="${esc(`/feed subscribe ${base}/feed.ja.xml`)}" data-copy-ja="${esc(`/feed subscribe ${base}/feed.ja.xml`)}" data-copy-en="${esc(`/feed subscribe ${base}/feed.xml`)}" title="Slackのチャンネルに貼り付けて購読できる /feed subscribe コマンドをコピー">Slackコマンドをコピー</button>
+          <button class="${BTN_PRIMARY}" type="button" data-copy="${esc(`${base}/feed.ja.xml`)}" data-copy-ja="${esc(`${base}/feed.ja.xml`)}" data-copy-en="${esc(`${base}/feed.xml`)}" data-text-ja="統合RSS URLをコピー" data-text-en="Copy RSS URL">統合RSS URLをコピー</button>
+          <button class="${BTN_BASE}" type="button" data-copy="${esc(`/feed subscribe ${base}/feed.ja.xml`)}" data-copy-ja="${esc(`/feed subscribe ${base}/feed.ja.xml`)}" data-copy-en="${esc(`/feed subscribe ${base}/feed.xml`)}" data-text-ja="Slackコマンドをコピー" data-text-en="Copy Slack Command" title="Slackのチャンネルに貼り付けて購読できる /feed subscribe コマンドをコピー">Slackコマンドをコピー</button>
           <a class="${BTN_OUTLINE}" href="feed.ja.xml" data-href-ja="feed.ja.xml" data-href-en="feed.xml">RSS 2.0</a>
           <a class="${BTN_BASE}" href="atom.ja.xml" data-href-ja="atom.ja.xml" data-href-en="atom.xml">Atom 1.0</a>
           <a class="${BTN_BASE}" href="feed.ja.json" data-href-ja="feed.ja.json" data-href-en="feed.json">JSON Feed</a>
-          <a class="${BTN_BASE}" href="feeds.ja.opml" data-href-ja="feeds.ja.opml" data-href-en="feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml">OPML一括購読</a>
+          <a class="${BTN_BASE}" href="feeds.ja.opml" data-href-ja="feeds.ja.opml" data-href-en="feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml" data-text-ja="OPML一括購読" data-text-en="OPML Bundle">OPML一括購読</a>
         </div>
       </div>
 
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
-        <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
-        <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
-        <span>自動更新: 毎日 <span class="font-mono font-semibold text-ink">07:37</span>・<span class="font-mono font-semibold text-ink">18:17</span> (JST)</span>
-        <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
+        <span>${bi('確認日時:', 'Checked:')} <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
+        <span>${bi('最新記事日時:', 'Latest:')} <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
+        <span>${bi('自動更新: 毎日', 'Auto-update: Daily')} <span class="font-mono font-semibold text-ink">07:37</span>・<span class="font-mono font-semibold text-ink">18:17</span> (JST)</span>
+        <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">${bi('ラボ別の個別フィードはこちら →', 'Browse per-lab feeds →')}</a>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const mainHtml = `${renderBenchmarksSection(benchmarks)}
       <section class="pt-7" aria-labelledby="recent-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 class="text-xl font-bold" id="recent-heading">最新のAIモデル・リリース情報</h2>
+          <h2 class="text-xl font-bold" id="recent-heading">${bi('最新のAIモデル・リリース情報', 'Latest AI Model & Release Updates')}</h2>
         </div>
         <div class="mb-4.5 flex flex-wrap gap-2" role="group" aria-label="AIラボ別フィルタ">
           ${filterButtonsHtml}
@@ -1097,8 +844,8 @@ export async function buildLabsHtml({
         </div>
         <p class="min-w-0 text-sm text-ink-muted">${esc(lab.tagline)}</p>
         <div class="flex min-w-0 items-center justify-between gap-2 text-xs text-ink-muted">
-          <span class="min-w-0 truncate">最新記事: <time class="font-mono"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
-          <a class="shrink-0 font-semibold text-brand underline-offset-3 hover:underline" href="${esc(safeHttpUrl(lab.homepage))}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
+          <span class="min-w-0 truncate">${bi('最新記事:', 'Latest:')} <time class="font-mono"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
+          <a class="shrink-0 font-semibold text-brand underline-offset-3 hover:underline" href="${esc(safeHttpUrl(lab.homepage))}" target="_blank" rel="noopener noreferrer">${bi('公式ページ ↗', 'Official ↗')}</a>
         </div>
         <ul class="flex min-w-0 flex-col gap-1.5 border-t border-line pt-2.5 text-xs" aria-label="${esc(lab.name)}の最新記事">
           ${previewItemsHtml}
@@ -1107,7 +854,7 @@ export async function buildLabsHtml({
           <a class="${LAB_BTN_OUTLINE}" href="../feeds/${esc(lab.id)}.ja.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.xml" data-href-en="../feeds/${esc(lab.id)}.xml">RSS 2.0</a>
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-en="../feeds/${esc(lab.id)}.atom.xml">Atom</a>
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.json" data-href-ja="../feeds/${esc(lab.id)}.ja.json" data-href-en="../feeds/${esc(lab.id)}.json">JSON</a>
-          <button class="${LAB_BTN_COPY}" type="button" data-copy="${esc(rssJaUrl)}" data-copy-ja="${esc(rssJaUrl)}" data-copy-en="${esc(rssEnUrl)}" aria-label="${esc(lab.name)}のRSS URLをコピー">URLコピー</button>
+          <button class="${LAB_BTN_COPY}" type="button" data-copy="${esc(rssJaUrl)}" data-copy-ja="${esc(rssJaUrl)}" data-copy-en="${esc(rssEnUrl)}" data-text-ja="URLコピー" data-text-en="Copy URL" aria-label="${esc(lab.name)}のRSS URLをコピー">URLコピー</button>
           <button class="${LAB_BTN_SUBTLE}" type="button" data-copy="${esc(`/feed subscribe ${rssJaUrl}`)}" data-copy-ja="${esc(`/feed subscribe ${rssJaUrl}`)}" data-copy-en="${esc(`/feed subscribe ${rssEnUrl}`)}" aria-label="${esc(lab.name)}のSlack購読コマンドをコピー" title="Slackの /feed subscribe コマンドをコピー">Slack</button>
         </div>
       </article>`;
@@ -1115,14 +862,14 @@ export async function buildLabsHtml({
     .join('\n');
 
   const heroExtraHtml = `
-      <h1 class="mb-2.5 text-2xl leading-tight font-extrabold tracking-tight text-balance sm:text-4xl">ラボ別フィード一覧</h1>
-      <p class="mb-4.5 max-w-2xl text-base text-ink-muted">特定のAIラボのみを個別に購読したい場合は、以下の各ラボ専用フィード（RSS 2.0 / Atom 1.0 / JSON Feed）または OPML ファイルをご利用ください。</p>
+      <h1 class="mb-2.5 text-2xl leading-tight font-extrabold tracking-tight text-balance sm:text-4xl">${bi('ラボ別フィード一覧', 'Per-Lab Feeds')}</h1>
+      <p class="mb-4.5 max-w-2xl text-base text-ink-muted">${bi('特定のAIラボのみを個別に購読したい場合は、以下の各ラボ専用フィード（RSS 2.0 / Atom 1.0 / JSON Feed）または OPML ファイルをご利用ください。', 'Subscribe to individual AI labs via RSS 2.0 / Atom 1.0 / JSON Feed, or import all feeds at once via OPML.')}</p>
       <div class="flex flex-wrap gap-2">
-        <a class="${BTN_PRIMARY}" href="../feeds.ja.opml" data-href-ja="../feeds.ja.opml" data-href-en="../feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml">OPMLで全ラボを一括インポート</a>
-        <a class="${BTN_BASE}" href="../">← すべてのフィード一覧へ戻る</a>
+        <a class="${BTN_PRIMARY}" href="../feeds.ja.opml" data-href-ja="../feeds.ja.opml" data-href-en="../feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml" data-text-ja="OPMLで全ラボを一括インポート" data-text-en="Import All Labs (OPML)">OPMLで全ラボを一括インポート</a>
+        <a class="${BTN_BASE}" href="../" data-text-ja="← すべてのフィード一覧へ戻る" data-text-en="← Back to All Feeds">← すべてのフィード一覧へ戻る</a>
       </div>
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
-        <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
+        <span>${bi('確認日時:', 'Checked:')} <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const totalSourcesCount = labs.reduce((sum, lab) => sum + (lab.sources?.length ?? 0), 0);
@@ -1163,7 +910,7 @@ export async function buildLabsHtml({
   const mainHtml = `${renderBenchmarksSection(benchmarks)}
       <section class="pt-7" aria-labelledby="labs-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 class="text-xl font-bold" id="labs-heading">配信中のAIラボ (${labs.length}社)</h2>
+          <h2 class="text-xl font-bold" id="labs-heading">${bi(`配信中のAIラボ (${labs.length}社)`, `Tracked AI Labs (${labs.length})`)}</h2>
         </div>
         <div class="lab-grid grid grid-cols-[repeat(auto-fit,minmax(290px,1fr))] gap-4">
           ${labCardsHtml}
@@ -1171,8 +918,8 @@ export async function buildLabsHtml({
       </section>
       <section class="mt-10 border-t border-line pt-8" aria-labelledby="sources-heading">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="text-xl font-bold" id="sources-heading">収集元データソース一覧 (${totalSourcesCount}ソース)</h2>
-          <p class="text-xs text-ink-muted">各AIラボの公式RSS・ブログ・リリースノートから並列収集して統合しています。</p>
+          <h2 class="text-xl font-bold" id="sources-heading">${bi(`収集元データソース一覧 (${totalSourcesCount}ソース)`, `Data Sources (${totalSourcesCount})`)}</h2>
+          <p class="text-xs text-ink-muted">${bi('各AIラボの公式RSS・ブログ・リリースノートから並列収集して統合しています。', 'Aggregated directly from official RSS feeds, blogs, and API changelogs.')}</p>
         </div>
         <div class="flex flex-col gap-3">
           ${sourcesDirectoryHtml}
@@ -1252,38 +999,4 @@ export async function buildLabsHtml({
     mainHtml,
     jsonLd,
   });
-}
-
-const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-export function formatJstDateKey(date: Date): string {
-  return new Date(date.getTime() + JST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-export function formatJstSlashDateTime(date: Date): string {
-  const jstIso = new Date(date.getTime() + JST_OFFSET_MS).toISOString();
-  return `${jstIso.slice(0, 10).replace(/-/g, '/')} ${jstIso.slice(11, 16)}`;
-}
-
-const WEEKDAYS_JA = ['日', '月', '火', '水', '木', '金', '土'] as const;
-
-function formatJapaneseDateWithWeekday(yyyyMmDd: string): string {
-  const [y, m, d] = yyyyMmDd.split('-').map(Number);
-  const utcDate = new Date(Date.UTC(y, m - 1, d));
-  const w = WEEKDAYS_JA[utcDate.getUTCDay()];
-  return `${y}年${m}月${d}日 (${w})`;
-}
-
-function safeHttpUrl(url: unknown, fallback = '#'): string {
-  const s = String(url ?? '').trim();
-  if (/^https?:\/\//i.test(s)) return s;
-  return fallback;
-}
-
-function esc(str: unknown): string {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

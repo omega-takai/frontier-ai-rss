@@ -1,6 +1,6 @@
 services:
   rsshub:
-    image: diygod/rsshub:latest
+    image: diygod/rsshub:2026-12-25@sha256:53de8eab7a45f6fd6cf2e38ad6a4e133ccbb7c358db638c203727249125397ec
     ports:
       - '127.0.0.1:1200:1200'
     environment:

@@ -19,6 +19,8 @@ import {
 import {
   normalizeUrl,
   parseAnthropicHtml,
+  parseAwsReleaseNotesHtml,
+  parseGeminiApiChangelog,
   parseGeminiReleaseNotesHtml,
   parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
@@ -2104,4 +2106,70 @@ test('render-html sanitizes non-HTTP URLs, renders skip link and aria-live, and 
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
+});
+
+test('parseGeminiApiChangelog and parseAwsReleaseNotesHtml extract official API changelogs and bilingual UI renders EN labels', async () => {
+  // 1. Gemini API Changelog (Markdown format)
+  const geminiMd = `# Release notes
+
+## December 18, 2026 {#12-18-2026}
+
+*   **Gemini Helium (\`gemini-helium\`) generally available (GA)**: Released [Gemini Helium](/docs/models/gemini-helium) on both tiers.
+
+*   **Automatic (\`AUTO\`) video processing mode**: Added \`"auto"\` video processing mode.
+`;
+  const geminiItems = parseGeminiApiChangelog(geminiMd, {
+    canonicalBaseUrl: 'https://aistudio.google.com/docs/changelog',
+    lab: { id: 'google', name: 'Google DeepMind & Gemini' },
+  });
+  assert.equal(geminiItems.length, 2);
+  assert.equal(geminiItems[0].title, 'Gemini Helium (gemini-helium) generally available (GA)');
+  assert.equal(geminiItems[0].publishedAt.toISOString(), '2026-12-18T00:00:00.000Z');
+  assert.ok(geminiItems[0].url.startsWith('https://aistudio.google.com/docs/changelog#12-18-2026-'));
+  assert.equal(geminiItems[1].title, 'Gemini API: Automatic (AUTO) video processing mode');
+
+  // 2. Amazon Bedrock AgentCore Release Notes (AWS Docs HTML)
+  const awsHtml = `<html><body>
+    <h2 id="_december_2026">December 2026</h2>
+    <h3 id="_toolkit_archived">AgentCore Starter Toolkit: Repository archived</h3>
+    <p>On December 11, 2026, AWS archived the GitHub repository for Amazon Bedrock AgentCore Starter Toolkit.</p>
+    <h3 id="_rust_sdk">AgentCore SDK: Rust support</h3>
+    <p>The AgentCore SDK is now available for Rust.</p>
+  </body></html>`;
+  const awsItems = parseAwsReleaseNotesHtml(awsHtml, {
+    canonicalBaseUrl: 'https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/release-notes.html',
+    lab: { id: 'amazon', name: 'Amazon (Nova / AWS AI)' },
+  });
+  assert.equal(awsItems.length, 2);
+  assert.equal(awsItems[0].publishedAt.toISOString(), '2026-12-11T00:00:00.000Z');
+  assert.equal(
+    awsItems[0].url,
+    'https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/release-notes.html#_toolkit_archived'
+  );
+  // Second item has no explicit date in text; must stay within December 2026 (no underflow into Nov)
+  assert.equal(awsItems[1].publishedAt.toISOString().slice(0, 10), '2026-12-01');
+
+  // 3. sources.json externalizes tagDisplayNames and includes the 2 new changelog sources
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+  assert.equal(config.filter.tagDisplayNames?.gemini, 'Gemini');
+  assert.equal(config.filter.tagDisplayNames?.agentcore, 'AgentCore');
+  const allTypes = config.labs.flatMap((l) => l.sources.map((s) => s.type));
+  assert.ok(allTypes.includes('gemini-api-changelog'));
+  assert.ok(allTypes.includes('aws-release-notes-html'));
+
+  // 4. Web UI renders bilingual English labels alongside Japanese labels
+  const html = await buildIndexHtml({
+    siteConfig: { title: 'Frontier AI RSS Hub', description: 'Desc' },
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    labs: [{ id: 'google', name: 'Google DeepMind & Gemini', tagline: 't', homepage: 'https://deepmind.google', badgeColor: '#4285f4' }],
+    combinedItems: [geminiItems[0]],
+    latestDate: geminiItems[0].publishedAt,
+    benchmarks: config.benchmarks,
+  });
+  assert.ok(html.includes('data-text-en="All Feeds"'));
+  assert.ok(html.includes('data-text-en="Per-Lab Feeds"'));
+  assert.ok(html.includes('data-text-en="Copy RSS URL"'));
+  assert.ok(html.includes('Latest AI Model &amp; Release Updates'));
+  assert.ok(html.includes('Dec 18, 2026 (Fri)'));
+  assert.ok(html.includes('AI Model Benchmarks Quick Reference'));
 });

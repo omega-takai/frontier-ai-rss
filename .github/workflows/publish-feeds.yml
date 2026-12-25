@@ -28,7 +28,7 @@ jobs:
       contents: read
     services:
       rsshub:
-        image: diygod/rsshub:latest
+        image: diygod/rsshub:2026-12-25@sha256:53de8eab7a45f6fd6cf2e38ad6a4e133ccbb7c358db638c203727249125397ec
         ports:
           - 1200:1200
         env:
@@ -37,10 +37,10 @@ jobs:
           LOGGER_LEVEL: warn
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js & pnpm via mise
-        uses: jdx/mise-action@v5
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5
 
       - name: Get pnpm store directory
         id: pnpm-cache
@@ -48,7 +48,7 @@ jobs:
         run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache pnpm store
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -67,7 +67,7 @@ jobs:
       # Pages の最終公開URL（https://<user>.github.io/<repo> またはカスタムドメイン）を自動取得
       - name: Configure GitHub Pages
         id: pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
 
       - name: Generate RSS / Atom / JSON feeds, OPML & index.html
         env:
@@ -87,7 +87,7 @@ jobs:
         uses: ./.github/actions/save-ogp-cache
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: public
 
@@ -111,7 +111,7 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
 
       # 任意: Repository Variables に HEARTBEAT_URL (healthchecks.io 等) を設定すると定期実行の成否・遅延を監視可能
       - name: Ping optional heartbeat URL

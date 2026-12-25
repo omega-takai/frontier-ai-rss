@@ -88,7 +88,63 @@
       "benchmark", "formal verification", "cryptography", "post-quantum", "cyber",
       "bioresilience", "biosecurity", "biosafety", "quantum", "honeytokens",
       "system card", "model card", "double-blind", "red team", "vulnerability", "sandboxing"
-    ]
+    ],
+    "tagDisplayNames": {
+      "gpt": "GPT",
+      "o1": "o1",
+      "o3": "o3",
+      "o4": "o4",
+      "o5": "o5",
+      "api": "API",
+      "sdk": "SDK",
+      "veo": "Veo",
+      "sora": "Sora",
+      "grok": "Grok",
+      "grok build": "Grok Build",
+      "grok bot": "Grok Bot",
+      "grok voice": "Grok Voice",
+      "mcp": "MCP",
+      "codex": "Codex",
+      "claude": "Claude",
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku",
+      "fable": "Fable",
+      "mythos": "Mythos",
+      "gemini": "Gemini",
+      "gemma": "Gemma",
+      "genie": "Genie",
+      "lyria": "Lyria",
+      "imagen": "Imagen",
+      "chatgpt": "ChatGPT",
+      "synthid": "SynthID",
+      "weathernext": "WeatherNext",
+      "alphagenome": "AlphaGenome",
+      "alphaproof": "AlphaProof",
+      "alphafold": "AlphaFold",
+      "antigravity": "Antigravity",
+      "amazon nova": "Amazon Nova",
+      "nova": "Nova",
+      "chronos": "Chronos",
+      "amazon titan": "Amazon Titan",
+      "bedrock": "Bedrock",
+      "agentcore": "AgentCore",
+      "trainium": "Trainium",
+      "llama": "Llama",
+      "muse": "Muse",
+      "sam 2": "SAM 2",
+      "sam 3": "SAM 3",
+      "dino": "DINO",
+      "fair": "FAIR",
+      "meta fair": "FAIR",
+      "mistral": "Mistral",
+      "mixtral": "Mixtral",
+      "codestral": "Codestral",
+      "devstral": "Devstral",
+      "pixtral": "Pixtral",
+      "ministral": "Ministral",
+      "le chat": "Le Chat"
+    }
   },
   "labs": [
     {
@@ -213,6 +269,12 @@
           "url": "https://gemini.google/release-notes/?hl=en",
           "canonicalBaseUrl": "https://gemini.google/release-notes/",
           "label": "Gemini Apps Release Notes"
+        },
+        {
+          "type": "gemini-api-changelog",
+          "url": "https://aistudio.google.com/docs/changelog",
+          "canonicalBaseUrl": "https://aistudio.google.com/docs/changelog",
+          "label": "Gemini API Release Notes"
         }
       ]
     },
@@ -273,6 +335,12 @@
           "fixture": "aws_ml_blog_rss.xml",
           "requireTitleRegex": "\\b(amazon nova|nova [0-9]|nova act|nova sonic|nova premier|nova pro|nova lite|nova micro|nova canvas|nova reel|chronos|amazon titan|amazon bedrock|bedrock agentcore|foundation model|frontier|world model|is now available in amazon bedrock)\\b",
           "label": "AWS Machine Learning Blog (Frontier Models)"
+        },
+        {
+          "type": "aws-release-notes-html",
+          "url": "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/release-notes.html",
+          "canonicalBaseUrl": "https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/release-notes.html",
+          "label": "Amazon Bedrock AgentCore Release Notes"
         }
       ]
     },
