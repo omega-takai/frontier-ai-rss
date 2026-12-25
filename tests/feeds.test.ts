@@ -388,6 +388,22 @@ test('Anthropic parser captures root-level flagship model vanity URLs (/claude-*
   assert.equal(items[0].url, 'https://www.anthropic.com/claude-fable-and-mythos-5-2');
   assert.equal(items[0].title, 'Introducing Claude Fable 5.2 and Claude Mythos 5.2');
   assert.deepEqual(items[0].categories, ['Announcements']);
+
+  // Anthropic Engineering hosts articles under /research/* URLs, so default category must be Engineering (not Research)
+  const engHtml = `<div>
+    <article>
+      <time>Dec 10, 2026</time>
+      <h3><a href="/research/code-execution-with-mcp">Code execution with MCP</a></h3>
+      <p>Building scalable agent workflows with MCP tools.</p>
+    </article>
+  </div>`;
+  const engItems = parseAnthropicHtml(engHtml, {
+    baseUrl: 'https://www.anthropic.com/engineering',
+    pathPrefix: '/research/',
+    lab: { id: 'anthropic', name: 'Anthropic' },
+  });
+  assert.equal(engItems.length, 1);
+  assert.deepEqual(engItems[0].categories, ['Engineering']);
 });
 
 test('Index HTML groups entries into semantic date sections with divider headers and compiled Tailwind CSS v4', async () => {

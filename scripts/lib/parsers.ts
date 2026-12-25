@@ -222,6 +222,7 @@ export function parseAnthropicHtml(
       clean.startsWith('/claude-') ||
       clean.startsWith('/news/') ||
       clean.startsWith('/research/') ||
+      clean.startsWith('/engineering/') ||
       clean.startsWith('/features/') ||
       clean.startsWith('/institute/')
     );
@@ -289,7 +290,17 @@ export function parseAnthropicHtml(
     const publishedAt = parseDateSafe(timeText) || sitemapDates.get(pathname) || null;
     if (!publishedAt) return;
 
-    const defaultCategory = pathPrefix === '/research/' ? ['Research'] : [];
+    let basePath = '';
+    try {
+      basePath = new URL(baseUrl).pathname.toLowerCase();
+    } catch {
+      basePath = '';
+    }
+    const defaultCategory = basePath.startsWith('/engineering')
+      ? ['Engineering']
+      : basePath.startsWith('/research') || (!basePath && pathPrefix === '/research/')
+        ? ['Research']
+        : [];
     const rawImg = $block.find('img[src]').first().attr('src');
     const inlineImage = rawImg && !rawImg.startsWith('data:') ? normalizeUrl(rawImg, baseUrl) : null;
 
