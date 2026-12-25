@@ -18,11 +18,105 @@ export interface CollectSourceOptions {
   requireRsshub?: boolean;
 }
 
+type PrimarySourceConfig = Exclude<SourceConfig, { type: 'rsshub' }>;
+
+interface HtmlWithSitemapSource {
+  url: string;
+  fixture?: string;
+  sitemapUrl?: string;
+  sitemapFixture?: string;
+}
+
+async function fetchHtmlWithSitemap(
+  source: HtmlWithSitemapSource,
+  fixturesDir: string | null
+): Promise<{ html: string; sitemapDates: Map<string, Date> }> {
+  const [html, sitemapXml] = await Promise.all([
+    fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
+    source.sitemapUrl
+      ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
+      : Promise.resolve(''),
+  ]);
+  return { html, sitemapDates: parseSitemapDates(sitemapXml) };
+}
+
+type PrimaryCollectorMap = {
+  [K in PrimarySourceConfig['type']]: (
+    source: Extract<PrimarySourceConfig, { type: K }>,
+    lab: LabSummary,
+    fixturesDir: string | null
+  ) => Promise<FeedItem[]>;
+};
+
+const PRIMARY_COLLECTORS: PrimaryCollectorMap = {
+  rss: async (source, lab, fixturesDir) => {
+    const xml = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
+    return parseXmlFeed(xml, { baseUrl: source.url, lab });
+  },
+  'anthropic-html': async (source, lab, fixturesDir) => {
+    const { html, sitemapDates } = await fetchHtmlWithSitemap(source, fixturesDir);
+    return parseAnthropicHtml(html, {
+      baseUrl: source.url,
+      pathPrefix: source.pathPrefix || '/news/',
+      sitemapDates,
+      lab,
+    });
+  },
+  'grok-portal-html': async (source, lab, fixturesDir) => {
+    const { html, sitemapDates } = await fetchHtmlWithSitemap(source, fixturesDir);
+    return parseGrokPortalHtml(html, {
+      baseUrl: source.url,
+      sitemapDates,
+      mode: source.mode || 'news',
+      lab,
+    });
+  },
+  'xai-news-html': async (source, lab, fixturesDir) => {
+    const { html, sitemapDates } = await fetchHtmlWithSitemap(source, fixturesDir);
+    return parseXaiNewsHtml(html, {
+      baseUrl: source.url,
+      sitemapDates,
+      lab,
+    });
+  },
+  'xai-release-notes-html': async (source, lab, fixturesDir) => {
+    const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
+    return parseXaiReleaseNotesHtml(html, {
+      canonicalBaseUrl: source.canonicalBaseUrl || source.url,
+      lab,
+      referenceYear: new Date().getUTCFullYear(),
+    });
+  },
+  'google-workspace-blog-html': async (source, lab, fixturesDir) => {
+    const { html, sitemapDates } = await fetchHtmlWithSitemap(source, fixturesDir);
+    return parseGoogleWorkspaceBlogHtml(html, {
+      baseUrl: source.url,
+      sitemapDates,
+      lab,
+    });
+  },
+  'meta-ai-blog-html': async (source, lab, fixturesDir) => {
+    const { html, sitemapDates } = await fetchHtmlWithSitemap(source, fixturesDir);
+    return parseMetaAiBlogHtml(html, {
+      baseUrl: source.url,
+      sitemapDates,
+      lab,
+    });
+  },
+  'gemini-release-notes-html': async (source, lab, fixturesDir) => {
+    const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
+    return parseGeminiReleaseNotesHtml(html, {
+      canonicalBaseUrl: source.canonicalBaseUrl || source.url,
+      lab,
+    });
+  },
+};
+
 /**
  * Fetch and parse raw items from a single configured source definition.
  * Supports:
  * - Direct official RSS/Atom (`type: "rss"`)
- * - Semantic HTML + Sitemap parsers (`anthropic-html`, `grok-portal-html`, `xai-news-html`, `xai-release-notes-html`, `google-workspace-blog-html`)
+ * - Semantic HTML + Sitemap parsers (`anthropic-html`, `grok-portal-html`, `xai-news-html`, `xai-release-notes-html`, `google-workspace-blog-html`, `meta-ai-blog-html`, `gemini-release-notes-html`)
  * - Self-hosted RSSHub container routes (`type: "rsshub"`)
  * - Automatic dual-path fallback via `source.rsshubFallbackRoute` when primary fails or yields 0 items
  */
@@ -62,7 +156,7 @@ export async function collectSourceItems(
   let primaryItems: FeedItem[] = [];
 
   try {
-    primaryItems = await collectPrimaryItems(source, lab, { fixturesDir });
+    primaryItems = await collectPrimaryItems(source, lab, fixturesDir);
   } catch (err) {
     primaryError = err;
   }
@@ -102,118 +196,17 @@ export async function collectSourceItems(
   return { items: primaryItems, via: 'primary', skipped: false };
 }
 
-type PrimarySourceConfig = Exclude<SourceConfig, { type: 'rsshub' }>;
-
-async function collectPrimaryItems(
-  source: PrimarySourceConfig,
+function collectPrimaryItems<K extends PrimarySourceConfig['type']>(
+  source: Extract<PrimarySourceConfig, { type: K }>,
   lab: LabSummary,
-  { fixturesDir = null }: { fixturesDir?: string | null } = {}
+  fixturesDir: string | null
 ): Promise<FeedItem[]> {
-  switch (source.type) {
-    case 'rss': {
-      const xml = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
-      return parseXmlFeed(xml, { baseUrl: source.url, lab });
-    }
-
-    case 'anthropic-html': {
-      const [html, sitemapXml] = await Promise.all([
-        fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
-        source.sitemapUrl
-          ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
-          : Promise.resolve(''),
-      ]);
-      const sitemapDates = parseSitemapDates(sitemapXml);
-      return parseAnthropicHtml(html, {
-        baseUrl: source.url,
-        pathPrefix: source.pathPrefix || '/news/',
-        sitemapDates,
-        lab,
-      });
-    }
-
-    case 'grok-portal-html': {
-      const [html, sitemapXml] = await Promise.all([
-        fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
-        source.sitemapUrl
-          ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
-          : Promise.resolve(''),
-      ]);
-      const sitemapDates = parseSitemapDates(sitemapXml);
-      return parseGrokPortalHtml(html, {
-        baseUrl: source.url,
-        sitemapDates,
-        mode: source.mode || 'news',
-        lab,
-      });
-    }
-
-    case 'xai-news-html': {
-      const [html, sitemapXml] = await Promise.all([
-        fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
-        source.sitemapUrl
-          ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
-          : Promise.resolve(''),
-      ]);
-      const sitemapDates = parseSitemapDates(sitemapXml);
-      return parseXaiNewsHtml(html, {
-        baseUrl: source.url,
-        sitemapDates,
-        lab,
-      });
-    }
-
-    case 'xai-release-notes-html': {
-      const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
-      return parseXaiReleaseNotesHtml(html, {
-        canonicalBaseUrl: source.canonicalBaseUrl || source.url,
-        lab,
-        referenceYear: new Date().getUTCFullYear(),
-      });
-    }
-
-    case 'google-workspace-blog-html': {
-      const [html, sitemapXml] = await Promise.all([
-        fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
-        source.sitemapUrl
-          ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
-          : Promise.resolve(''),
-      ]);
-      const sitemapDates = parseSitemapDates(sitemapXml);
-      return parseGoogleWorkspaceBlogHtml(html, {
-        baseUrl: source.url,
-        sitemapDates,
-        lab,
-      });
-    }
-
-    case 'meta-ai-blog-html': {
-      const [html, sitemapXml] = await Promise.all([
-        fetchText(source.url, { fixturesDir, fixtureName: source.fixture }),
-        source.sitemapUrl
-          ? fetchText(source.sitemapUrl, { fixturesDir, fixtureName: source.sitemapFixture }).catch(() => '')
-          : Promise.resolve(''),
-      ]);
-      const sitemapDates = parseSitemapDates(sitemapXml);
-      return parseMetaAiBlogHtml(html, {
-        baseUrl: source.url,
-        sitemapDates,
-        lab,
-      });
-    }
-
-    case 'gemini-release-notes-html': {
-      const html = await fetchText(source.url, { fixturesDir, fixtureName: source.fixture });
-      return parseGeminiReleaseNotesHtml(html, {
-        canonicalBaseUrl: source.canonicalBaseUrl || source.url,
-        lab,
-      });
-    }
-
-    default: {
-      const exhaustiveCheck: never = source;
-      throw new Error(`Unknown source type: ${(exhaustiveCheck as { type?: string }).type}`);
-    }
-  }
+  const collector = PRIMARY_COLLECTORS[source.type] as (
+    s: Extract<PrimarySourceConfig, { type: K }>,
+    l: LabSummary,
+    f: string | null
+  ) => Promise<FeedItem[]>;
+  return collector(source, lab, fixturesDir);
 }
 
 function formatError(err: unknown): string {

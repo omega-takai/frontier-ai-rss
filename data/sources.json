@@ -9,7 +9,7 @@
     "maxItemsPerLab": 100
   },
   "filter": {
-    "minScore": 2,
+    "minScore": 3,
     "excludeCategories": [
       "Customer Solutions",
       "Research",
@@ -43,6 +43,14 @@
       "Startup",
       "Partnerships"
     ],
+    "allowlistExemptCategories": [
+      "Research",
+      "AI Research",
+      "Google Research",
+      "Security",
+      "Safety and Alignment",
+      "DevInfra"
+    ],
     "excludeUrlSubstrings": [
       "/business/customer-stories/",
       "/news/ipo-close",
@@ -54,25 +62,26 @@
     "excludeTitleRegexes": [
       "\\b(initial public offering|form s-1|roadshow)\\b",
       "\\bjoins (?:long-term benefit trust|our board|board of directors)\\b",
-      "\\b(end of life|retired|retirement on|deprecation)\\b",
       "^AWS Weekly Roundup:"
     ],
     "releaseSignalRegex": "\\b(introducing|announcing|launching|is now available|now available|release|preview|open-sourcing|system card|model card|technical report|breakthrough)\\b",
+    "deprecationSignalRegex": "\\b(deprecat(?:ion|ed|ing)|retir(?:ement|ed|ing)(?: on)?|end of life|sunset(?:ting)?|migrat(?:ion|ing) guide)\\b",
     "prNoiseRegex": "\\b(expands access|expanding ai access|expanding partnership|national partnership|accelerator program|partner network|first-of-its-kind research partnership|open call for|commitment to the)\\b",
+    "eventNoiseRegex": "\\b(webinar|summit|conference|hiring|careers|join our team|job opening)\\b",
     "tier1ModelTerms": [
       "gpt-", "gpt 4", "gpt 5", "gpt 6", "o1", "o3", "o4", "o5", "codex", "sora", "dall-e", "chatgpt",
       "claude", "opus", "sonnet", "haiku", "fable", "mythos", "mcp",
       "gemini", "gemma", "genie", "alphagenome", "alphaproof", "alphafold", "weathernext", "lyria", "veo", "imagen", "synthid", "antigravity", "nano banana",
       "grok build", "grok bot", "grok voice", "grok", "aurora", "colossus",
       "amazon nova", "nova", "chronos", "amazon titan", "trainium",
-      "llama", "muse", "sam 2", "sam 3", "dino", "fair",
+      "llama", "muse", "sam 2", "sam 3", "dino", "meta fair",
       "mistral", "mixtral", "codestral", "devstral", "pixtral", "ministral", "le chat"
     ],
     "tier2CapabilityTerms": [
-      "frontier", "foundation model", "foundation models", "model", "models", "reasoning", "extended thinking", "multimodal",
-      "agent", "agents", "agentic", "computer use", "voice", "speech", "transcribe", "live",
+      "frontier", "foundation model", "foundation models", "reasoning", "extended thinking", "multimodal",
+      "agent", "agents", "agentic", "computer use", "voice", "speech", "transcribe", "gemini live", "live api",
       "translate", "embedding", "diffusion", "world simulation", "world model",
-      "robotics", "api", "sdk", "bedrock", "open-weight", "open weights", "post-training", "fine-tun", "context window", "token", "tool use", "harness"
+      "robotics", "api", "sdk", "bedrock", "open-weight", "open weights", "post-training", "fine-tun", "context window", "token", "tool use", "agent harness"
     ],
     "tier3ResearchTerms": [
       "research", "alignment", "safety", "interpretability", "evals", "evaluations",
@@ -104,16 +113,16 @@
           "label": "OpenAI Developers Blog RSS"
         },
         {
+          "type": "rss",
+          "url": "https://openai.com/products/release-notes/rss.xml",
+          "rsshubFallbackRoute": "/openai/chatgpt/release-notes",
+          "label": "OpenAI Release Notes RSS"
+        },
+        {
           "type": "rsshub",
           "rsshubRoute": "/openai/cookbook",
           "url": "https://developers.openai.com/cookbook",
           "label": "OpenAI Cookbook (RSSHub)"
-        },
-        {
-          "type": "rsshub",
-          "rsshubRoute": "/openai/chatgpt/release-notes",
-          "url": "https://help.openai.com/en/articles/6825453-chatgpt-release-notes",
-          "label": "ChatGPT Release Notes (RSSHub)"
         }
       ]
     },
@@ -135,6 +144,11 @@
           "label": "Anthropic Newsroom"
         },
         {
+          "type": "rss",
+          "url": "https://claude.com/changelog/rss.xml",
+          "label": "Anthropic Claude Changelog RSS"
+        },
+        {
           "type": "anthropic-html",
           "url": "https://www.anthropic.com/research",
           "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
@@ -153,15 +167,6 @@
           "sitemapFixture": "anthropic_sitemap.xml",
           "pathPrefix": "/research/",
           "label": "Anthropic Engineering"
-        },
-        {
-          "type": "anthropic-html",
-          "url": "https://www.anthropic.com/research/team/frontier-red-team",
-          "sitemapUrl": "https://www.anthropic.com/sitemap.xml",
-          "fixture": "anthropic_research.txt",
-          "sitemapFixture": "anthropic_sitemap.xml",
-          "pathPrefix": "/research/",
-          "label": "Anthropic Frontier Red Team"
         }
       ]
     },
@@ -193,14 +198,8 @@
         },
         {
           "type": "rss",
-          "url": "https://blog.google/company-news/inside-google/message-ceo/rss/",
-          "requireTitleRegex": "\\b(gemini|gemma|genie|ai|agent|deepmind|model|frontier|quantum|research)\\b",
-          "label": "Google CEO Announcements RSS"
-        },
-        {
-          "type": "rss",
           "url": "https://blog.google/products/google-cloud/rss/",
-          "requireTitleRegex": "\\b(gemini|gemma|genie|veo|imagen|lyria|synthid|antigravity|nano banana|alphafold|alphaproof|alphagenome|frontier|foundation model)\\b",
+          "requireTitleRegex": "\\b(gemini|gemma|genie|veo|imagen|lyria|synthid|antigravity|nano banana|alphafold|alphaproof|alphagenome|vertex ai|gemini api|model garden|frontier|foundation model)\\b",
           "label": "Google Cloud & Enterprise AI Blog RSS"
         },
         {
@@ -235,7 +234,7 @@
           "type": "grok-portal-html",
           "mode": "changelog",
           "url": "https://grok.com/product/changelog",
-          "requireTitleRegex": "(\\b\\d+\\.\\d+\\.0:|grok build 2\\.0\\.5|\\bmcp\\b|\\bsandbox\\b|\\bagent harness\\b)",
+          "requireTitleRegex": "(\\b\\d+\\.\\d+\\.\\d+:|grok build|grok bot|\\bmcp\\b|\\bsandbox\\b|\\bagent harness\\b)",
           "label": "Grok Product Changelog (Grok Build & Grok Bot)"
         },
         {
@@ -259,15 +258,9 @@
       "id": "amazon",
       "name": "Amazon (Nova / AWS AI)",
       "tagline": "Amazon Nova / Chronos / Bedrock / Trainium & AWS AI Updates",
-      "homepage": "https://www.amazon.science/",
+      "homepage": "https://aws.amazon.com/ai/",
       "badgeColor": "#c86400",
       "sources": [
-        {
-          "type": "rss",
-          "url": "https://www.amazon.science/index.rss",
-          "fixture": "amazon_science_rss.xml",
-          "label": "Amazon Science RSS"
-        },
         {
           "type": "rss",
           "url": "https://aws.amazon.com/blogs/aws/category/artificial-intelligence/feed/",
@@ -278,7 +271,7 @@
           "type": "rss",
           "url": "https://aws.amazon.com/blogs/machine-learning/feed/",
           "fixture": "aws_ml_blog_rss.xml",
-          "requireTitleRegex": "\\b(amazon nova|nova [0-9]|nova act|nova sonic|nova premier|nova pro|chronos|amazon titan|foundation model|frontier|world model|is now available in amazon bedrock)\\b",
+          "requireTitleRegex": "\\b(amazon nova|nova [0-9]|nova act|nova sonic|nova premier|nova pro|nova lite|nova micro|nova canvas|nova reel|chronos|amazon titan|amazon bedrock|bedrock agentcore|foundation model|frontier|world model|is now available in amazon bedrock)\\b",
           "label": "AWS Machine Learning Blog (Frontier Models)"
         }
       ]
@@ -299,12 +292,6 @@
           "type": "rss",
           "url": "https://engineering.fb.com/category/ai-research/feed/",
           "label": "Engineering at Meta (AI Research RSS)"
-        },
-        {
-          "type": "rss",
-          "url": "https://about.fb.com/news/tag/ai/feed/",
-          "requireTitleRegex": "\\b(llama|muse|meta ai|sam [0-9]|segment anything|dino|fair|superintelligence|open[- ]?source|foundation model|world model|multimodal|ai model|ai research)\\b",
-          "label": "Meta Newsroom (AI RSS)"
         }
       ]
     },

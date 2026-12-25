@@ -15,11 +15,6 @@ on:
       - '.github/workflows/publish-feeds.yml'
       - '.github/actions/**'
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 # 同時実行を直列化（後勝ちキャンセルせず順番に完走させる）
 concurrency:
   group: pages
@@ -28,6 +23,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     services:
       rsshub:
         image: diygod/rsshub:latest
@@ -93,10 +91,20 @@ jobs:
         with:
           path: public
 
+      - name: Notify heartbeat on build failure
+        if: failure() && vars.HEARTBEAT_URL != ''
+        env:
+          HEARTBEAT_URL: ${{ vars.HEARTBEAT_URL }}
+        run: curl -fsS -m 10 --retry 2 "${HEARTBEAT_URL%/}/fail" >/dev/null || true
+
   # 公式推奨通り build と deploy を別ジョブに分離（同一ジョブ内の Artifact メタデータ反映ラグ競合を防止し、deploy 単体の再実行も可能にする）
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -105,9 +113,15 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v5
 
-      # 任意: Repository Variables に HEARTBEAT_URL (healthchecks.io 等) を設定すると60日無活動停止を監視可能
+      # 任意: Repository Variables に HEARTBEAT_URL (healthchecks.io 等) を設定すると定期実行の成否・遅延を監視可能
       - name: Ping optional heartbeat URL
         if: success() && vars.HEARTBEAT_URL != ''
         env:
           HEARTBEAT_URL: ${{ vars.HEARTBEAT_URL }}
         run: curl -fsS -m 10 --retry 2 "$HEARTBEAT_URL" >/dev/null
+
+      - name: Notify heartbeat on deploy failure
+        if: failure() && vars.HEARTBEAT_URL != ''
+        env:
+          HEARTBEAT_URL: ${{ vars.HEARTBEAT_URL }}
+        run: curl -fsS -m 10 --retry 2 "${HEARTBEAT_URL%/}/fail" >/dev/null || true

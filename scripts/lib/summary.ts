@@ -179,6 +179,102 @@ export interface LoadPreviousBaselineOptions {
   fetchImpl?: FetchLike;
 }
 
+export async function restoreLabItemsFromBaseline(
+  lab: { id: string; name: string; homepage?: string },
+  {
+    siteUrl,
+    prevDir = null,
+    outDir = null,
+    skipRemote = false,
+    fetchImpl = fetch,
+  }: {
+    siteUrl?: string;
+    prevDir?: string | null;
+    outDir?: string | null;
+    skipRemote?: boolean;
+    fetchImpl?: FetchLike;
+  } = {}
+): Promise<FeedItem[]> {
+  const localDir = prevDir || (!process.env.GITHUB_ACTIONS && outDir ? outDir : null);
+  let enRaw: string | null = null;
+  let jaRaw: string | null = null;
+
+  if (localDir) {
+    const enPath = join(localDir, 'feeds', `${lab.id}.json`);
+    const jaPath = join(localDir, 'feeds', `${lab.id}.ja.json`);
+    if (await fileExists(enPath)) {
+      enRaw = await readFile(enPath, 'utf8').catch(() => null);
+    }
+    if (await fileExists(jaPath)) {
+      jaRaw = await readFile(jaPath, 'utf8').catch(() => null);
+    }
+  }
+
+  if (!enRaw && !skipRemote && siteUrl) {
+    const base = siteUrl.replace(/\/$/, '');
+    [enRaw, jaRaw] = await Promise.all([
+      fetchRemoteText(`${base}/feeds/${lab.id}.json`, fetchImpl),
+      fetchRemoteText(`${base}/feeds/${lab.id}.ja.json`, fetchImpl),
+    ]);
+  }
+
+  if (!enRaw) return [];
+
+  try {
+    const enParsed = JSON.parse(enRaw) as { items?: Array<Record<string, unknown>> };
+    if (!Array.isArray(enParsed.items)) return [];
+
+    const jaById = new Map<string, { titleJa?: string; summaryJa?: string }>();
+    if (jaRaw) {
+      try {
+        const jaParsed = JSON.parse(jaRaw) as { items?: Array<Record<string, unknown>> };
+        for (const ji of jaParsed.items || []) {
+          const jid = typeof ji.id === 'string' ? ji.id.trim() : '';
+          if (!jid) continue;
+          jaById.set(jid, {
+            titleJa: typeof ji.title === 'string' ? sanitizePlainText(ji.title) : undefined,
+            summaryJa: typeof ji.summary === 'string' ? sanitizePlainText(ji.summary) : undefined,
+          });
+        }
+      } catch {
+        // Ignore malformed Japanese baseline
+      }
+    }
+
+    const restored: FeedItem[] = [];
+    for (const entry of enParsed.items) {
+      const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+      const url = typeof entry.url === 'string' ? entry.url.trim() : id;
+      const title = typeof entry.title === 'string' ? sanitizePlainText(entry.title) : '';
+      const summary = typeof entry.summary === 'string' ? sanitizePlainText(entry.summary) : title;
+      const rawDate = typeof entry.date_published === 'string' ? entry.date_published : entry.date_modified;
+      const parsedDateMs = typeof rawDate === 'string' ? Date.parse(rawDate) : NaN;
+      if (!id || !/^https?:\/\//i.test(url) || !title || !Number.isFinite(parsedDateMs)) continue;
+
+      const ja = jaById.get(id);
+      restored.push({
+        id,
+        url,
+        title,
+        summary,
+        ...(ja?.titleJa && ja.titleJa !== title ? { titleJa: ja.titleJa } : {}),
+        ...(ja?.summaryJa && ja.summaryJa !== summary ? { summaryJa: ja.summaryJa } : {}),
+        publishedAt: new Date(parsedDateMs),
+        categories: Array.isArray(entry.tags)
+          ? entry.tags.filter((t): t is string => typeof t === 'string')
+          : [],
+        image: typeof entry.image === 'string' ? entry.image : null,
+        labId: lab.id,
+        labName: lab.name,
+        labHomepage: lab.homepage,
+      });
+    }
+    return restored;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Load previously published feed items (from an explicit local dir, existing local output dir,
  * or the currently live GitHub Pages JSON Feeds) before overwriting outputs.
@@ -355,7 +451,7 @@ export function buildStepSummaryMarkdown({
     } else {
       lines.push(
         `> **日本語翻訳 (\`${modelLabel}\`)**: 新規翻訳 ${translationStats.translatedCount}件 / キャッシュ ${translationStats.cacheHits}件` +
-          (translationStats.errorCount > 0 ? ` / エラー（英語フォールバック） ${translationStats.errorCount}件` : '')
+          (translationStats.errorCount > 0 ? ` / 失敗バッチ（英語フォールバック） ${translationStats.errorCount}件` : '')
       );
     }
   }

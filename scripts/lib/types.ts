@@ -12,13 +12,17 @@ export interface SiteConfig {
 export interface FilterConfig {
   minScore?: number;
   excludeCategories?: string[];
+  allowlistExemptCategories?: string[];
   excludeUrlSubstrings?: string[];
   excludeTitleRegexes?: string[];
   releaseSignalRegex?: string;
+  deprecationSignalRegex?: string;
   prNoiseRegex?: string;
+  eventNoiseRegex?: string;
   tier1ModelTerms?: string[];
   tier2CapabilityTerms?: string[];
   tier3ResearchTerms?: string[];
+  tagDisplayNames?: Record<string, string>;
 }
 
 export interface BaseSourceConfig {
@@ -250,7 +254,7 @@ export interface ExternalTestReport {
   results: ExternalCheckResult[];
 }
 
-const VALID_SOURCE_TYPES = new Set([
+export const SOURCE_TYPES = [
   'rss',
   'rsshub',
   'anthropic-html',
@@ -260,7 +264,31 @@ const VALID_SOURCE_TYPES = new Set([
   'google-workspace-blog-html',
   'meta-ai-blog-html',
   'gemini-release-notes-html',
-]);
+] as const;
+
+export type SourceType = (typeof SOURCE_TYPES)[number];
+
+const VALID_SOURCE_TYPES = new Set<string>(SOURCE_TYPES);
+
+function assertValidRegex(pattern: unknown, fieldPath: string): void {
+  if (typeof pattern !== 'string' || !pattern.trim()) {
+    throw new Error(`Invalid sources.json: "${fieldPath}" must be a non-empty regex string`);
+  }
+  try {
+    new RegExp(pattern, 'i');
+  } catch (err) {
+    throw new Error(
+      `Invalid sources.json: invalid regex in "${fieldPath}" (${err instanceof Error ? err.message : String(err)})`
+    );
+  }
+}
+
+function assertOptionalStringArray(value: unknown, fieldPath: string): void {
+  if (value === undefined) return;
+  if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) {
+    throw new Error(`Invalid sources.json: "${fieldPath}" must be a string array`);
+  }
+}
 
 /**
  * Parse and validate `data/sources.json` at runtime so structural mistakes fail fast with clear messages.
@@ -274,9 +302,53 @@ export function parseSourcesConfig(rawJson: string): SourcesConfig {
   if (!obj.site || typeof obj.site !== 'object') {
     throw new Error('Invalid sources.json: missing "site" object');
   }
+  const site = obj.site as Record<string, unknown>;
+  if (
+    typeof site.title !== 'string' ||
+    !site.title.trim() ||
+    typeof site.description !== 'string' ||
+    !site.description.trim() ||
+    typeof site.defaultBaseUrl !== 'string' ||
+    !/^https?:\/\//i.test(site.defaultBaseUrl)
+  ) {
+    throw new Error('Invalid sources.json: "site" requires non-empty "title", "description", and HTTP(S) "defaultBaseUrl"');
+  }
+
   if (!obj.filter || typeof obj.filter !== 'object') {
     throw new Error('Invalid sources.json: missing "filter" object');
   }
+  const filter = obj.filter as Record<string, unknown>;
+  if (filter.minScore !== undefined && (typeof filter.minScore !== 'number' || !Number.isFinite(filter.minScore))) {
+    throw new Error('Invalid sources.json: "filter.minScore" must be a finite number');
+  }
+  assertOptionalStringArray(filter.excludeCategories, 'filter.excludeCategories');
+  assertOptionalStringArray(filter.allowlistExemptCategories, 'filter.allowlistExemptCategories');
+  assertOptionalStringArray(filter.excludeUrlSubstrings, 'filter.excludeUrlSubstrings');
+  assertOptionalStringArray(filter.excludeTitleRegexes, 'filter.excludeTitleRegexes');
+  if (Array.isArray(filter.excludeTitleRegexes)) {
+    for (let i = 0; i < filter.excludeTitleRegexes.length; i++) {
+      assertValidRegex(filter.excludeTitleRegexes[i], `filter.excludeTitleRegexes[${i}]`);
+    }
+  }
+  for (const regexField of ['releaseSignalRegex', 'deprecationSignalRegex', 'prNoiseRegex', 'eventNoiseRegex'] as const) {
+    if (filter[regexField] !== undefined) {
+      assertValidRegex(filter[regexField], `filter.${regexField}`);
+    }
+  }
+  assertOptionalStringArray(filter.tier1ModelTerms, 'filter.tier1ModelTerms');
+  assertOptionalStringArray(filter.tier2CapabilityTerms, 'filter.tier2CapabilityTerms');
+  assertOptionalStringArray(filter.tier3ResearchTerms, 'filter.tier3ResearchTerms');
+  if (filter.tagDisplayNames !== undefined) {
+    if (!filter.tagDisplayNames || typeof filter.tagDisplayNames !== 'object' || Array.isArray(filter.tagDisplayNames)) {
+      throw new Error('Invalid sources.json: "filter.tagDisplayNames" must be a string record');
+    }
+    for (const [k, v] of Object.entries(filter.tagDisplayNames as Record<string, unknown>)) {
+      if (typeof v !== 'string') {
+        throw new Error(`Invalid sources.json: "filter.tagDisplayNames.${k}" must be a string`);
+      }
+    }
+  }
+
   if (!Array.isArray(obj.labs)) {
     throw new Error('Invalid sources.json: "labs" must be an array');
   }
@@ -286,7 +358,17 @@ export function parseSourcesConfig(rawJson: string): SourcesConfig {
       throw new Error('Invalid sources.json: each lab entry must be an object');
     }
     const l = lab as Record<string, unknown>;
-    if (typeof l.id !== 'string' || typeof l.name !== 'string' || !Array.isArray(l.sources)) {
+    if (
+      typeof l.id !== 'string' ||
+      !l.id.trim() ||
+      typeof l.name !== 'string' ||
+      !l.name.trim() ||
+      typeof l.tagline !== 'string' ||
+      typeof l.homepage !== 'string' ||
+      !/^https?:\/\//i.test(l.homepage) ||
+      typeof l.badgeColor !== 'string' ||
+      !Array.isArray(l.sources)
+    ) {
       throw new Error(`Invalid sources.json: lab "${String(l.id)}" is missing required fields`);
     }
     for (const src of l.sources) {
@@ -297,11 +379,17 @@ export function parseSourcesConfig(rawJson: string): SourcesConfig {
       if (typeof s.type !== 'string' || !VALID_SOURCE_TYPES.has(s.type)) {
         throw new Error(`Invalid sources.json: unknown source type "${String(s.type)}" in lab "${l.id}"`);
       }
-      if (typeof s.url !== 'string' || typeof s.label !== 'string') {
-        throw new Error(`Invalid sources.json: source in lab "${l.id}" requires "url" and "label"`);
+      if (typeof s.url !== 'string' || !/^https?:\/\//i.test(s.url) || typeof s.label !== 'string' || !s.label.trim()) {
+        throw new Error(`Invalid sources.json: source in lab "${l.id}" requires HTTP(S) "url" and non-empty "label"`);
+      }
+      if (s.requireTitleRegex !== undefined) {
+        assertValidRegex(s.requireTitleRegex, `labs.${l.id}.${s.label}.requireTitleRegex`);
       }
       if (s.type === 'rsshub' && typeof s.rsshubRoute !== 'string') {
         throw new Error(`Invalid sources.json: rsshub source "${s.label}" requires "rsshubRoute"`);
+      }
+      if (s.type === 'grok-portal-html' && s.mode !== undefined && s.mode !== 'news' && s.mode !== 'changelog') {
+        throw new Error(`Invalid sources.json: grok-portal-html source "${s.label}" has invalid mode "${String(s.mode)}"`);
       }
     }
   }

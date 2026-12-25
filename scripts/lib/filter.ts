@@ -1,5 +1,11 @@
 import type { FilterConfig, RelevanceEvaluation, RelevanceInput } from './types.ts';
 
+const ALLOWLIST_TECH_SIGNAL_RE =
+  /\b(api|sdk|system card|model card|open[- ]weights?|open[- ]source|changelog|release notes|deprecat(?:ion|ed|ing)|retir(?:ement|ed|ing)|end of life)\b/i;
+
+const DEPRECATION_CONTEXT_RE =
+  /\b(api|sdk|model|models|endpoint|endpoints|bedrock|version|versions|snapshot|snapshots)\b/i;
+
 /**
  * Rule-based classifier & scorer for Frontier AI Model announcements and research.
  * No API key required — deterministic, fast, and auditable.
@@ -13,6 +19,10 @@ export function evaluateFrontierRelevance(
   const effectiveSummary = item.needsSummaryEnrichment ? '' : item.summary || '';
   const descLower = effectiveSummary.toLowerCase();
   const combined = `${titleLower} ${descLower} ${(item.categories || []).join(' ').toLowerCase()}`;
+
+  const tagMap = filterConfig.tagDisplayNames
+    ? { ...UPPER_TAG_MAP, ...Object.fromEntries(Object.entries(filterConfig.tagDisplayNames).map(([k, v]) => [k.toLowerCase(), v])) }
+    : UPPER_TAG_MAP;
 
   // 1. Hard URL exclusions (e.g., customer case studies, IPO filings)
   for (const sub of filterConfig.excludeUrlSubstrings || []) {
@@ -29,33 +39,75 @@ export function evaluateFrontierRelevance(
     }
   }
 
-  // 3. Category exclusions (e.g., AWS "Customer Solutions" case studies)
-  const itemCatsLower = new Set((item.categories || []).map((c) => c.toLowerCase()));
-  for (const excludedCat of filterConfig.excludeCategories || []) {
-    if (itemCatsLower.has(excludedCat.toLowerCase())) {
-      return { keep: false, score: -10, matchedTags: [], reason: `excluded-category:${excludedCat}` };
-    }
-  }
-
-  let score = 0;
-  const matchedTags = new Set<string>();
+  const releaseRe = filterConfig.releaseSignalRegex
+    ? new RegExp(filterConfig.releaseSignalRegex, 'i')
+    : null;
+  const deprecationRe = filterConfig.deprecationSignalRegex
+    ? new RegExp(filterConfig.deprecationSignalRegex, 'i')
+    : null;
+  const prNoiseRe = filterConfig.prNoiseRegex
+    ? new RegExp(filterConfig.prNoiseRegex, 'i')
+    : null;
+  const eventNoiseRe = filterConfig.eventNoiseRegex
+    ? new RegExp(filterConfig.eventNoiseRegex, 'i')
+    : null;
 
   const hasTerm = (text: string, term: string): boolean => {
-    const t = term.toLowerCase();
-    if (/^[a-z0-9]+$/i.test(t) && t.length <= 4) {
+    const t = term.toLowerCase().trim();
+    if (!t) return false;
+    // Prefix terms like "gpt-" or "fine-tun" match at word start only
+    if (t.endsWith('-') || t === 'fine-tun') {
+      return new RegExp(`\\b${escapeRegExp(t)}`, 'i').test(text);
+    }
+    // Alphanumeric terms / phrases use word boundaries to prevent substring false positives
+    if (/^[a-z0-9][a-z0-9 .-]*[a-z0-9]$/i.test(t) || /^[a-z0-9]$/i.test(t)) {
       return new RegExp(`\\b${escapeRegExp(t)}\\b`, 'i').test(text);
     }
     return text.includes(t);
   };
 
+  let hasTier1InTitle = false;
+  let hasTier1Any = false;
+  const matchedTags = new Set<string>();
+  let score = 0;
+
   for (const term of filterConfig.tier1ModelTerms || []) {
     if (hasTerm(titleLower, term)) {
       score += 4;
-      matchedTags.add(normalizeTag(term));
+      hasTier1InTitle = true;
+      hasTier1Any = true;
+      matchedTags.add(normalizeTag(term, tagMap));
     } else if (hasTerm(combined, term)) {
       score += 2;
-      matchedTags.add(normalizeTag(term));
+      hasTier1Any = true;
+      matchedTags.add(normalizeTag(term, tagMap));
     }
+  }
+
+  const hasReleaseSignal = releaseRe ? releaseRe.test(item.title) : false;
+  const hasDeprecationSignal = deprecationRe ? deprecationRe.test(item.title) : false;
+  const isModelOrApiDeprecation =
+    hasDeprecationSignal && (hasTier1Any || DEPRECATION_CONTEXT_RE.test(item.title));
+
+  // Allowlist rescue: primary model releases, System Cards, API/SDK updates, or model deprecation notices
+  // may bypass exempt technical/research categories (e.g., "Research", "Security", "DevInfra")
+  // while never bypassing non-exempt corporate/PR categories (e.g., "Company", "Startup", "Partnerships").
+  const canBypassExemptCategories =
+    isModelOrApiDeprecation ||
+    (hasTier1InTitle && (hasReleaseSignal || ALLOWLIST_TECH_SIGNAL_RE.test(item.title)));
+
+  // 3. Category exclusions (with allowlist rescue for exempt research/technical categories)
+  const itemCatsLower = new Set((item.categories || []).map((c) => c.toLowerCase()));
+  const exemptCatsLower = new Set(
+    (filterConfig.allowlistExemptCategories || []).map((c) => c.toLowerCase())
+  );
+  for (const excludedCat of filterConfig.excludeCategories || []) {
+    const excludedLower = excludedCat.toLowerCase();
+    if (!itemCatsLower.has(excludedLower)) continue;
+    if (canBypassExemptCategories && exemptCatsLower.has(excludedLower)) {
+      continue;
+    }
+    return { keep: false, score: -10, matchedTags: [], reason: `excluded-category:${excludedCat}` };
   }
 
   for (const term of filterConfig.tier2CapabilityTerms || []) {
@@ -74,16 +126,13 @@ export function evaluateFrontierRelevance(
     }
   }
 
-  const releaseRe = filterConfig.releaseSignalRegex
-    ? new RegExp(filterConfig.releaseSignalRegex, 'i')
-    : null;
-  const prNoiseRe = filterConfig.prNoiseRegex
-    ? new RegExp(filterConfig.prNoiseRegex, 'i')
-    : null;
-
-  const hasReleaseSignal = releaseRe ? releaseRe.test(item.title) : false;
   if (hasReleaseSignal) {
     score += 2;
+  }
+
+  if (isModelOrApiDeprecation) {
+    score += 4;
+    matchedTags.add('Deprecation');
   }
 
   // Penalize corporate PR / regional sales partnership posts that are not model releases
@@ -91,17 +140,22 @@ export function evaluateFrontierRelevance(
     score -= 5;
   }
 
+  // Penalize hiring / webinar / summit announcements unless clearly outweighed by a major release
+  if (eventNoiseRe && eventNoiseRe.test(item.title)) {
+    score -= 4;
+  }
+
   // Dedicated research portals get a baseline boost
   if (urlLower.includes('/research/')) {
     score += 2;
   }
 
-  const minScore = filterConfig.minScore ?? 2;
+  const minScore = filterConfig.minScore ?? 3;
   return {
     keep: score >= minScore,
     score,
     matchedTags: [...matchedTags].slice(0, 5),
-    reason: score >= minScore ? 'matched' : 'below-threshold',
+    reason: score >= minScore ? (isModelOrApiDeprecation ? 'matched-deprecation' : 'matched') : 'below-threshold',
   };
 }
 
@@ -156,6 +210,7 @@ const UPPER_TAG_MAP: Record<string, string> = {
   'sam 3': 'SAM 3',
   dino: 'DINO',
   fair: 'FAIR',
+  'meta fair': 'FAIR',
   mistral: 'Mistral',
   mixtral: 'Mixtral',
   codestral: 'Codestral',
@@ -165,7 +220,7 @@ const UPPER_TAG_MAP: Record<string, string> = {
   'le chat': 'Le Chat',
 };
 
-function normalizeTag(term: string): string {
+function normalizeTag(term: string, tagMap: Record<string, string>): string {
   const clean = term.replace(/-$/, '').trim();
-  return UPPER_TAG_MAP[clean.toLowerCase()] || clean;
+  return tagMap[clean.toLowerCase()] || clean;
 }

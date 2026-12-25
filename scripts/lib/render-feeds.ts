@@ -244,6 +244,7 @@ export function buildFeedOutputs({
       description: escapeHtmlText(cleanSummary),
       content: htmlContent,
       date: item.publishedAt,
+      published: item.publishedAt,
       author: [
         {
           name: sanitizeXmlAuthorName(item.labName),
@@ -270,6 +271,7 @@ export function buildFeedOutputs({
       description: cleanSummary,
       content: htmlContent,
       date: item.publishedAt,
+      published: item.publishedAt,
       author: [
         {
           name: sanitizePlainText(item.labName),
@@ -281,12 +283,43 @@ export function buildFeedOutputs({
     });
   }
 
+  const rawAtom = fixBareAmpersandsOutsideCdata(xmlFeed.atom1()).replace(
+    `<id>${escapeXmlAttr(rssUrl)}</id>`,
+    `<id>${escapeXmlAttr(atomUrl)}</id>`
+  );
+
   return {
     rss2: fixBareAmpersandsOutsideCdata(xmlFeed.rss2()),
-    atom1: fixBareAmpersandsOutsideCdata(xmlFeed.atom1()),
-    json1: jsonFeed.json1(),
+    atom1: rawAtom,
+    json1: upgradeToJsonFeed11(jsonFeed.json1(), language),
     latestDate,
   };
+}
+
+function upgradeToJsonFeed11(rawJson1: string, language: string): string {
+  const parsed = JSON.parse(rawJson1) as Record<string, unknown>;
+  parsed.version = 'https://jsonfeed.org/version/1.1';
+  if (language) {
+    parsed.language = language;
+  }
+  if (parsed.author && typeof parsed.author === 'object' && !parsed.authors) {
+    parsed.authors = [parsed.author];
+    delete parsed.author;
+  }
+  if (Array.isArray(parsed.items)) {
+    for (const rawItem of parsed.items) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const item = rawItem as Record<string, unknown>;
+      if (item.author && typeof item.author === 'object' && !item.authors) {
+        item.authors = [item.author];
+        delete item.author;
+      }
+      if (!item.date_published && typeof item.date_modified === 'string') {
+        item.date_published = item.date_modified;
+      }
+    }
+  }
+  return JSON.stringify(parsed, null, 4);
 }
 
 export interface BuildOpmlParams {

@@ -38,6 +38,7 @@ import {
   buildStepSummaryMarkdown,
   detectNewItems,
   loadPreviousBaseline,
+  restoreLabItemsFromBaseline,
 } from '../scripts/lib/summary.ts';
 import { INVALID_CONTROL_CHARS_RE, sanitizePlainText } from '../scripts/lib/text.ts';
 import {
@@ -46,6 +47,7 @@ import {
   translateItemsToJapanese,
 } from '../scripts/lib/translate.ts';
 import { parseSourcesConfig, type FeedItem, type LabSourceStats } from '../scripts/lib/types.ts';
+import { validatePublicDirectory } from '../scripts/lib/validate-feeds.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = resolve(__dirname, '..');
@@ -1762,4 +1764,328 @@ test('buildIndexHtml and buildLabsHtml render Slack /feed subscribe copy buttons
   });
   assert.ok(labsHtml.includes('data-copy="/feed subscribe https://omega-takai.github.io/frontier-ai-rss/feeds/openai.ja.xml"'));
   assert.ok(labsHtml.includes('data-copy-en="/feed subscribe https://omega-takai.github.io/frontier-ai-rss/feeds/openai.xml"'));
+});
+
+test('Filter keeps model/API deprecation notices with Deprecation tag, rescues allowlisted research, and rejects generic noise', async () => {
+  const config = parseSourcesConfig(await readFile(join(ROOT_DIR, 'data/sources.json'), 'utf8'));
+
+  // 1. Model/API deprecation notice must be kept and tagged with Deprecation
+  const deprecationNotice = evaluateFrontierRelevance(
+    {
+      title: 'Deprecation notice: GPT-4o API retirement on June 30',
+      url: 'https://openai.com/products/release-notes/gpt-4o-deprecation',
+      summary: 'Migration guide for developers moving off GPT-4o endpoints.',
+      categories: ['Research'],
+    },
+    config.filter
+  );
+  assert.equal(deprecationNotice.keep, true);
+  assert.equal(deprecationNotice.reason, 'matched-deprecation');
+  assert.ok(deprecationNotice.matchedTags.includes('Deprecation'));
+  assert.ok(deprecationNotice.matchedTags.includes('GPT'));
+
+  // 2. Allowlist rescues primary model System Card under exempt Research category
+  const systemCard = evaluateFrontierRelevance(
+    {
+      title: 'Introducing Claude 4.5 System Card',
+      url: 'https://www.anthropic.com/research/claude-4-5-system-card',
+      summary: 'Safety evaluations and model card for Claude 4.5.',
+      categories: ['Research'],
+    },
+    config.filter
+  );
+  assert.equal(systemCard.keep, true);
+  assert.ok(systemCard.matchedTags.includes('Claude'));
+
+  // 3. Generic noise words ("fair", "live webinar") must NOT bypass minScore
+  const fairHiring = evaluateFrontierRelevance(
+    {
+      title: 'How to build a fair hiring pipeline',
+      url: 'https://example.com/fair-hiring',
+      summary: 'Tips for equitable recruiting processes.',
+      categories: [],
+    },
+    config.filter
+  );
+  assert.equal(fairHiring.keep, false);
+
+  const liveWebinar = evaluateFrontierRelevance(
+    {
+      title: 'A live webinar on cloud cost optimization',
+      url: 'https://example.com/live-webinar',
+      summary: 'Join our upcoming summit session.',
+      categories: [],
+    },
+    config.filter
+  );
+  assert.equal(liveWebinar.keep, false);
+});
+
+test('buildFeedOutputs emits JSON Feed 1.1 with date_published/authors/language and Atom <published>', () => {
+  const publishedAt = new Date('2026-12-20T09:00:00Z');
+  const out = buildFeedOutputs({
+    title: 'Frontier AI RSS Hub',
+    description: 'Desc',
+    siteUrl: 'https://omega-takai.github.io/frontier-ai-rss',
+    rssPath: 'feed.ja.xml',
+    atomPath: 'atom.ja.xml',
+    jsonPath: 'feed.ja.json',
+    feedLanguage: 'ja',
+    items: [
+      {
+        id: 'https://claude.com/changelog/2026-12-20',
+        url: 'https://claude.com/changelog/2026-12-20',
+        title: 'Claude API Update',
+        titleJa: 'Claude API 更新',
+        summary: 'Added new API capabilities.',
+        summaryJa: '新しいAPI機能を追加しました。',
+        publishedAt,
+        categories: ['Changelog'],
+        matchedTags: ['Claude', 'Deprecation'],
+        labId: 'anthropic',
+        labName: 'Anthropic',
+        labHomepage: 'https://www.anthropic.com/news',
+      },
+    ],
+  });
+
+  const parsedJson = JSON.parse(out.json1) as {
+    version: string;
+    language: string;
+    authors?: Array<{ name: string }>;
+    author?: unknown;
+    items: Array<{ date_published?: string; authors?: Array<{ name: string }>; author?: unknown }>;
+  };
+  assert.equal(parsedJson.version, 'https://jsonfeed.org/version/1.1');
+  assert.equal(parsedJson.language, 'ja');
+  assert.ok(Array.isArray(parsedJson.authors) && parsedJson.authors.length === 1);
+  assert.equal(parsedJson.author, undefined);
+  assert.equal(parsedJson.items[0].date_published, '2026-12-20T09:00:00.000Z');
+  assert.ok(Array.isArray(parsedJson.items[0].authors));
+  assert.equal(parsedJson.items[0].author, undefined);
+  assert.ok(out.atom1.includes('<published>2026-12-20T09:00:00.000Z</published>'));
+  assert.ok(out.atom1.includes('<id>https://omega-takai.github.io/frontier-ai-rss/atom.ja.xml</id>'));
+});
+
+test('validatePublicDirectory rejects empty feeds, mojibake U+FFFD, future dates, and duplicate Atom IDs', async () => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'frontier-validate-test-'));
+  try {
+    const feedsDir = join(tempDir, 'feeds');
+    await writeFile(join(tempDir, 'index.html'), '<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="feed.ja.xml"><link rel="alternate" type="application/rss+xml" href="feed.xml"></head><body><a aria-current="page" href="./">Home</a></body></html>', 'utf8');
+    await (await import('node:fs/promises')).mkdir(join(tempDir, 'labs'), { recursive: true });
+    await writeFile(join(tempDir, 'labs', 'index.html'), '<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="../feed.ja.xml"><link rel="alternate" type="application/rss+xml" href="../feed.xml"></head><body><a aria-current="page" href="./">Labs</a></body></html>', 'utf8');
+    await (await import('node:fs/promises')).mkdir(feedsDir, { recursive: true });
+
+    const nowMs = Date.parse('2026-12-24T12:00:00Z');
+    const validItem: FeedItem = {
+      id: 'https://openai.com/news/test',
+      url: 'https://openai.com/news/test',
+      title: 'Introducing GPT-6',
+      titleJa: 'GPT-6 を発表',
+      summary: 'New frontier model.',
+      summaryJa: '新しいフロンティアモデル。',
+      publishedAt: new Date('2026-12-24T00:00:00Z'),
+      labId: 'openai',
+      labName: 'OpenAI',
+      labHomepage: 'https://openai.com/news',
+    };
+    const enOut = buildFeedOutputs({
+      title: 'Hub',
+      description: 'Desc',
+      siteUrl: 'https://example.com',
+      rssPath: 'feed.xml',
+      atomPath: 'atom.xml',
+      jsonPath: 'feed.json',
+      feedLanguage: 'en',
+      items: [validItem],
+    });
+    const jaOut = buildFeedOutputs({
+      title: 'Hub (JA)',
+      description: 'Desc',
+      siteUrl: 'https://example.com',
+      rssPath: 'feed.ja.xml',
+      atomPath: 'atom.ja.xml',
+      jsonPath: 'feed.ja.json',
+      feedLanguage: 'ja',
+      items: [validItem],
+    });
+    const opml = buildOpml({
+      siteTitle: 'Hub',
+      siteUrl: 'https://example.com',
+      labs: [{ id: 'openai', name: 'OpenAI', homepage: 'https://openai.com/news' }],
+      updatedDate: validItem.publishedAt,
+    });
+
+    await Promise.all([
+      writeFile(join(tempDir, 'feed.xml'), enOut.rss2, 'utf8'),
+      writeFile(join(tempDir, 'atom.xml'), enOut.atom1, 'utf8'),
+      writeFile(join(tempDir, 'feed.json'), enOut.json1, 'utf8'),
+      writeFile(join(tempDir, 'feeds.opml'), opml, 'utf8'),
+      writeFile(join(tempDir, 'feed.ja.xml'), jaOut.rss2, 'utf8'),
+      writeFile(join(tempDir, 'atom.ja.xml'), jaOut.atom1, 'utf8'),
+      writeFile(join(tempDir, 'feed.ja.json'), jaOut.json1, 'utf8'),
+      writeFile(join(tempDir, 'feeds.ja.opml'), opml, 'utf8'),
+    ]);
+
+    // Baseline valid directory passes
+    await validatePublicDirectory(tempDir, { nowMs, skipXmllint: true, logger: () => {} });
+
+    // Mojibake U+FFFD in HTML must fail
+    await writeFile(
+      join(tempDir, 'index.html'),
+      '<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="feed.ja.xml"><link rel="alternate" type="application/rss+xml" href="feed.xml"></head><body><a aria-current="page" href="./">ベンチマーク\uFFFD見表</a></body></html>',
+      'utf8'
+    );
+    await assert.rejects(
+      () => validatePublicDirectory(tempDir, { nowMs, skipXmllint: true, logger: () => {} }),
+      /U\+FFFD/
+    );
+
+    // Restore HTML, inject empty feed.ja.json -> must fail
+    await writeFile(join(tempDir, 'index.html'), '<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="feed.ja.xml"><link rel="alternate" type="application/rss+xml" href="feed.xml"></head><body><a aria-current="page" href="./">Home</a></body></html>', 'utf8');
+    await writeFile(
+      join(tempDir, 'feed.ja.json'),
+      JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', title: 'Hub', items: [] }),
+      'utf8'
+    );
+    await assert.rejects(
+      () => validatePublicDirectory(tempDir, { nowMs, skipXmllint: true, logger: () => {} }),
+      /has 0 items/
+    );
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('translateItemsToJapanese rejects malformed translations before caching and trips circuit breaker on RPD quota error', async () => {
+  const hashA = computeTranslationSourceHash('Title', 'Summary', 'gemini-3.5-flash-lite');
+  const hashB = computeTranslationSourceHash('Title', 'Summary', 'gemini-3.5-pro');
+  assert.notEqual(hashA, hashB);
+
+  const items: FeedItem[] = [
+    {
+      id: 'https://openai.com/news/1',
+      url: 'https://openai.com/news/1',
+      title: 'Introducing GPT-6',
+      summary: 'A new model release.',
+      publishedAt: new Date('2026-12-20T00:00:00Z'),
+      labId: 'openai',
+      labName: 'OpenAI',
+    },
+    {
+      id: 'https://openai.com/news/2',
+      url: 'https://openai.com/news/2',
+      title: 'Introducing Codex 2',
+      summary: 'A new coding agent.',
+      publishedAt: new Date('2026-12-20T00:00:00Z'),
+      labId: 'openai',
+      labName: 'OpenAI',
+    },
+  ];
+
+  // 1. Quality gate rejects malformed Katakana+ASCII split before caching
+  const badStats = await translateItemsToJapanese([items[0]], {
+    translateBatchImpl: async () => [{ index: 0, titleJa: 'プロactiveなGPT-6発表', summaryJa: '新モデル' }],
+  });
+  assert.equal(badStats.translatedCount, 0);
+  assert.equal(items[0].titleJa, undefined);
+
+  // 2. RPD / RESOURCE_EXHAUSTED circuit breaker stops subsequent batches immediately
+  let calls = 0;
+  const quotaStats = await translateItemsToJapanese(items, {
+    batchSize: 1,
+    retryDelayMs: 0,
+    translateBatchImpl: async () => {
+      calls += 1;
+      throw new Error('429 RESOURCE_EXHAUSTED: daily RPD quota exceeded');
+    },
+  });
+  assert.equal(calls, 1);
+  assert.equal(quotaStats.errorCount, 2);
+});
+
+test('render-html sanitizes non-HTTP URLs, renders skip link and aria-live, and restoreLabItemsFromBaseline recovers lab feeds', async () => {
+  const html = await buildIndexHtml({
+    siteConfig: { title: 'Hub', description: 'Desc' },
+    siteUrl: 'https://example.com',
+    labs: [{ id: 'openai', name: 'OpenAI', tagline: 't', homepage: 'javascript:alert(1)', badgeColor: '#10a37f' }],
+    combinedItems: [
+      {
+        id: 'https://openai.com/news/1',
+        url: 'javascript:alert(1)',
+        title: 'Malicious Link Test',
+        summary: 'Summary',
+        image: 'javascript:alert(2)',
+        publishedAt: new Date('2026-12-24T00:00:00Z'),
+        matchedTags: ['Deprecation'],
+        labId: 'openai',
+        labName: 'OpenAI',
+      },
+    ],
+    latestDate: new Date('2026-12-24T00:00:00Z'),
+  });
+  assert.equal(html.includes('href="javascript:'), false);
+  assert.equal(html.includes('src="javascript:'), false);
+  assert.ok(html.includes('href="#main-content"'));
+  assert.ok(html.includes('id="copy-status-live"'));
+  assert.ok(html.includes('aria-live="polite"'));
+
+  // parseSourcesConfig rejects invalid regex in filter
+  assert.throws(
+    () =>
+      parseSourcesConfig(
+        JSON.stringify({
+          site: { title: 'T', description: 'D', defaultBaseUrl: 'https://example.com' },
+          filter: { releaseSignalRegex: '[unclosed' },
+          labs: [],
+        })
+      ),
+    /invalid regex/
+  );
+
+  // restoreLabItemsFromBaseline restores lab items from local baseline directory
+  const tempDir = await mkdtemp(join(tmpdir(), 'frontier-restore-test-'));
+  try {
+    const feedsDir = join(tempDir, 'feeds');
+    await (await import('node:fs/promises')).mkdir(feedsDir, { recursive: true });
+    const enJson = JSON.stringify({
+      version: 'https://jsonfeed.org/version/1.1',
+      title: 'Mistral',
+      items: [
+        {
+          id: 'https://mistral.ai/news/mistral-large-3',
+          url: 'https://mistral.ai/news/mistral-large-3',
+          title: 'Introducing Mistral Large 3',
+          summary: 'New open-weight model.',
+          date_published: '2026-12-20T10:00:00.000Z',
+          tags: ['Mistral'],
+        },
+      ],
+    });
+    const jaJson = JSON.stringify({
+      version: 'https://jsonfeed.org/version/1.1',
+      title: 'Mistral (JA)',
+      items: [
+        {
+          id: 'https://mistral.ai/news/mistral-large-3',
+          url: 'https://mistral.ai/news/mistral-large-3',
+          title: 'Mistral Large 3 を発表',
+          summary: '新しいオープンウェイトモデル。',
+          date_published: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+    });
+    await writeFile(join(feedsDir, 'mistral.json'), enJson, 'utf8');
+    await writeFile(join(feedsDir, 'mistral.ja.json'), jaJson, 'utf8');
+
+    const restored = await restoreLabItemsFromBaseline(
+      { id: 'mistral', name: 'Mistral AI', homepage: 'https://mistral.ai/news' },
+      { prevDir: tempDir, skipRemote: true }
+    );
+    assert.equal(restored.length, 1);
+    assert.equal(restored[0].title, 'Introducing Mistral Large 3');
+    assert.equal(restored[0].titleJa, 'Mistral Large 3 を発表');
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 });

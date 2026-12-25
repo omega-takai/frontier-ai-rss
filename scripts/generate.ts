@@ -13,7 +13,12 @@ import {
   sortAndDedupeItems,
 } from './lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from './lib/render-html.ts';
-import { buildStepSummaryMarkdown, detectNewItems, loadPreviousBaseline } from './lib/summary.ts';
+import {
+  buildStepSummaryMarkdown,
+  detectNewItems,
+  loadPreviousBaseline,
+  restoreLabItemsFromBaseline,
+} from './lib/summary.ts';
 import { seedTranslationsFromDeployedFeeds, translateItemsToJapanese } from './lib/translate.ts';
 import { parseSourcesConfig, type FeedItem, type LabSourceStats, type TranslationStats } from './lib/types.ts';
 
@@ -183,10 +188,28 @@ async function main(): Promise<void> {
       }
     }
 
-    const dedupedLabItems = filterItemsByRetention(
+    let dedupedLabItems = filterItemsByRetention(
       sortAndDedupeItems(filtered, maxItemsPerLab),
       { retentionDays, nowMs, minFallbackItems: 3 }
     );
+
+    // Fail-soft protection: if a lab experienced source failures and ended up with 0 items,
+    // retain previously published baseline items instead of overwriting the lab feed with an empty list.
+    if (dedupedLabItems.length === 0 && labStats.failed > 0 && !args.strictAllLabs) {
+      const restored = await restoreLabItemsFromBaseline(lab, {
+        siteUrl,
+        prevDir: args.prevDir,
+        outDir,
+        skipRemote: Boolean(args.fixturesDir),
+      });
+      if (restored.length > 0) {
+        dedupedLabItems = restored.slice(0, maxItemsPerLab);
+        const warnMsg = `[${lab.id}] All sources failed or yielded 0 items; preserved ${dedupedLabItems.length} items from previous published baseline`;
+        console.warn(`  🛡️ ${warnMsg}`);
+        sourceWarnings.push(warnMsg);
+      }
+    }
+
     console.log(
       `  → [${lab.id}] kept ${dedupedLabItems.length} frontier-relevant items (from ${rawLabItems.length} raw)`
     );

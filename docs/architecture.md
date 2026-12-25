@@ -19,9 +19,9 @@ flowchart TD
         T3["手動実行 workflow_dispatch"]
     end
 
-    subgraph Sources["外部データソース (5 AI Labs)"]
-        S1["公式 RSS 2.0 / Atom (OpenAI, Google, Amazon)"]
-        S2["公式 HTML + Sitemap (Anthropic, xAI, Google Workspace)"]
+    subgraph Sources["外部データソース (7 AI Labs / 23ソース)"]
+        S1["公式 RSS 2.0 / Atom (OpenAI, Anthropic Changelog, Google, Amazon, Meta Engineering, Mistral)"]
+        S2["公式 HTML + Sitemap (Anthropic, xAI, Google Workspace, Gemini Release Notes, Meta AI)"]
     end
 
     subgraph Runner["GitHub Actions (ubuntu-latest / Node 26 Native TS)"]
@@ -71,7 +71,7 @@ flowchart TD
 これにより常駐サーバー費用ゼロ・AGPL-3.0 とのプロセス分離を保ったまま、以下の3パターンを統合しています。
 
 1. **直接 RSS 取得（`type: "rss"`）**：公式 RSS が提供されているソースを最速で取得。
-2. **セマンティック HTML + Sitemap 解析（`anthropic-html`, `xai-*`, `google-workspace-blog-html`）**：CSS Modules のハッシュクラスに依存せず、`<article>`・`<time>`・`[data-listing-row]`・`AF_initDataCallback` 等の意味的構造と `sitemap.xml` の `<lastmod>` を組み合わせて抽出。
+2. **セマンティック HTML + Sitemap 解析（`anthropic-html`, `grok-portal-html`, `xai-*`, `google-workspace-blog-html`, `gemini-release-notes-html`, `meta-ai-blog-html`）**：CSS Modules のハッシュクラスに依存せず、`<article>`・`<time>`・`[data-listing-row]`・`AF_initDataCallback` 等の意味的構造と `sitemap.xml` の `<lastmod>` を組み合わせて抽出。
 3. **RSSHub 専用ルート & 自動フォールバック（`type: "rsshub"` / `rsshubFallbackRoute`）**：Astro シリアライズ等で直接解析が煩雑なサイト（OpenAI Cookbook 等）の取得に加え、プライマリ取得がエラーまたは `0件` になった際の自動バックアップ経路として機能。
 
 ```mermaid
@@ -128,8 +128,8 @@ flowchart LR
 ```
 
 ### 3.1 APIキー不要のルールベース抽出 (`filter.ts`)
-- **ハード除外**：導入事例（`/business/customer-stories/`、`Customer Solutions` カテゴリ）、IPO・S-1 等の財務発表、人事発表、EOL 告知、週次雑多まとめ（`AWS Weekly Roundup:`）を除外。
-- **重み付けスコアリング**：フロンティアモデル名（`GPT`, `Codex`, `Claude`, `Gemini`, `Genie`, `Grok`, `Amazon Nova`, `Chronos` 等）、機能・API シグナル、安全性・アライメント研究語を加点し、リリース動詞を伴わない一般提携 PR を減点して `minScore` 以上のみを採用します。なお `needsSummaryEnrichment: true`（OGP 要約補完待ちで仮要約が入っている状態）の記事は、仮要約中のラボ名（`Google DeepMind & Gemini` 等）による誤加点を防ぐため本文判定対象から除外しています。
+- **ハード除外と allowlist 救済**：導入事例（`/business/customer-stories/`、`Customer Solutions` カテゴリ）、IPO・S-1 等の財務発表、人事発表、週次雑多まとめ（`AWS Weekly Roundup:`）を除外します。一方、エンジニア実務に直結するモデル・API 廃止通知（`deprecation` / `retirement` / `end of life`）は `Deprecation` タグ付きで優先保持し、T1 モデル名＋リリース語や `API`/`SDK`/`System Card` を含む重要発表は研究系カテゴリ除外を免除します。
+- **重み付けスコアリング**：フロンティアモデル名（`GPT`, `Codex`, `Claude`, `Gemini`, `Genie`, `Grok`, `Amazon Nova`, `Chronos`, `Llama`, `Mistral` 等）、機能・API シグナル、安全性・アライメント研究語を加点し、リリース動詞を伴わない一般提携 PR や採用・イベント告知を減点して `minScore` 以上のみを採用します。なお `needsSummaryEnrichment: true`（OGP 要約補完待ちで仮要約が入っている状態）の記事は、仮要約中のラボ名（`Google DeepMind & Gemini` 等）による誤加点を防ぐため本文判定対象から除外しています。
 
 ### 3.2 OGP ローリングキャッシュと自動掃除 (`ogp.ts`)
 - 公式 RSS にアイキャッチ画像や `<description>` が欠けている記事に対し、対象ページの `og:image` / `twitter:image` および `og:description` を取得して補完します。
@@ -160,16 +160,16 @@ flowchart LR
 
 | ワークフロー | 実行タイミング | 役割 |
 | --- | --- | --- |
-| [`publish-feeds.yml`](../.github/workflows/publish-feeds.yml) | `workflow_dispatch`（Cloudflare Workers Cron: `07:37 / 12:47 JST`） / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ |
+| [`publish-feeds.yml`](../.github/workflows/publish-feeds.yml) | `workflow_dispatch`（Cloudflare Workers Cron: `07:37 / 18:17 JST`） / `main` 更新時 / 手動 | RSSHub サイドカー起動、`.cache` 復元、日英2言語フィード生成・新着差分＆翻訳サマリの `$GITHUB_STEP_SUMMARY` 出力、`xmllint` 検証、`build` → `deploy` 分離デプロイ（失敗時 Heartbeat 通知付き） |
 | [`ci.yml`](../.github/workflows/ci.yml) | `push` / `pull_request` | `tsc --noEmit` による厳格な型チェックと、外部通信に依存しない高速な内部ユニットテスト |
-| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全5ラボ・全21ソース＋フォールバック経路の実疎通・DOM/RSS 構造検査、PR コメント・Step Summary・障害 Issue 自動連携 |
+| [`external-test.yml`](../.github/workflows/external-test.yml) | 毎週土曜 `09:37 JST` / PR 時 / 手動 | 全7ラボ・全23ソース＋フォールバック経路・ベンチマークリンクの実疎通・DOM/RSS 構造検査、PR コメント・Step Summary・障害 Issue 自動連携 |
 
 > **定期実行の外部化**：GitHub Actions の `on: schedule` は本環境で数時間〜十数時間の大幅遅延・間引きが発生したため（詳細は [`docs/schedule-investigation.md`](./schedule-investigation.md)）、本番の定期起動は [`workers/schedule-trigger/`](../workers/schedule-trigger) の Cloudflare Workers Cron Triggers から `workflow_dispatch` API を呼ぶ構成へ移行しました。これにより `publish-feeds.yml` から `on.schedule` を廃止でき、60日無活動による自動停止の対象外となっています。またフィード生成完了時には [`summary.ts`](../scripts/lib/summary.ts) が公開中 JSON Feed と新着差分比較（末尾30件押し出しによる誤検知ガード付き）および翻訳件数を Actions Job Summary へ出力します。
 
 ### 外部 Cron スケジューラ設計（Cloudflare Workers → `workflow_dispatch`）
 
-1. **米国 AI ラボの発表時間帯に合わせた1日2回実行 (`07:37 / 12:47 JST`)**
-   - [`workers/schedule-trigger/cloudflare.config.ts`](../workers/schedule-trigger/cloudflare.config.ts) にて UTC `37 22 * * *`（`07:37 JST`）と `47 3 * * *`（`12:47 JST`）の Cron Trigger を定義し、GitHub REST API の `workflow_dispatch` を起動します（実測遅延: +29秒）。
+1. **米国 AI ラボの発表時間帯に合わせた1日2回実行 (`07:37 / 18:17 JST`)**
+   - [`workers/schedule-trigger/cloudflare.config.ts`](../workers/schedule-trigger/cloudflare.config.ts) にて UTC `37 22 * * *`（`07:37 JST`）と `17 9 * * *`（`18:17 JST`）の Cron Trigger を定義し、GitHub REST API の `workflow_dispatch` を起動します（実測遅延: +29秒）。
 2. **最小権限の認証 (`GITHUB_TOKEN`)**
    - 対象リポジトリを `omega-takai/frontier-ai-rss` のみに限定し、`Actions: Read and write` 権限のみを付与した Fine-grained PAT を Cloudflare Worker の `secret_text` として登録しています。
 3. **60日無活動停止の回避**
@@ -186,7 +186,7 @@ sequenceDiagram
     participant GH as GitHub PR / Issues
 
     Cron->>Test: 外部疎通・構造チェック実行
-    Test->>Sites: 21ソース取得 + OGP確認 + フォールバック検証
+    Test->>Sites: 23ソース取得 + OGP確認 + フォールバック検証 + ベンチマーク死活確認
     Sites-->>Test: HTTPレスポンス (XML / HTML)
     Test-->>Report: external-test-report.json 出力
 

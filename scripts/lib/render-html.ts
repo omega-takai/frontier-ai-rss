@@ -254,6 +254,8 @@ async function renderShell({
     'inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-transparent px-3 py-1 text-xs font-semibold text-ink-muted transition-colors hover:text-ink aria-pressed:border-brand aria-pressed:bg-brand-surface aria-pressed:font-extrabold aria-pressed:text-brand aria-pressed:shadow-2xs';
 
   const bodyMarkup = `<body class="min-h-dvh bg-canvas font-sans leading-relaxed text-ink antialiased">
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand focus:px-3.5 focus:py-2 focus:text-sm focus:font-bold focus:text-white">メインコンテンツへスキップ</a>
+  <div id="copy-status-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="mx-auto w-full max-w-5xl px-5 pb-20">
     <header class="border-b border-line pt-7 pb-6">
       <div class="mb-4.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
@@ -279,7 +281,7 @@ async function renderShell({
       ${heroExtraHtml}
     </header>
 
-    <main>
+    <main id="main-content">
       ${mainHtml}
     </main>
 
@@ -300,6 +302,7 @@ async function renderShell({
       function applyFeedLanguage(rawLang, persist) {
         var lang = rawLang === 'en' ? 'en' : 'ja';
         document.documentElement.setAttribute('data-feed-lang', lang);
+        document.documentElement.lang = lang;
         langButtons.forEach(function (btn) {
           btn.setAttribute('aria-pressed', btn.getAttribute('data-lang-switch') === lang ? 'true' : 'false');
         });
@@ -342,17 +345,23 @@ async function renderShell({
         }
       });
 
+      var liveRegion = document.getElementById('copy-status-live');
       document.querySelectorAll('[data-copy]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var url = btn.getAttribute('data-copy');
           if (!url) return;
           var original = btn.textContent;
-          function notify() {
-            btn.textContent = 'コピー済み ✓';
+          var isEn = document.documentElement.getAttribute('data-feed-lang') === 'en';
+          function notify(ok) {
+            var msg = ok ? (isEn ? 'Copied ✓' : 'コピー済み ✓') : (isEn ? 'Copy failed' : 'コピー失敗');
+            btn.textContent = msg;
+            if (liveRegion) liveRegion.textContent = ok ? (isEn ? 'Copied to clipboard' : 'クリップボードにコピーしました') : msg;
             setTimeout(function () { btn.textContent = original; }, 1600);
           }
           if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(notify);
+            navigator.clipboard.writeText(url).then(function () { notify(true); }).catch(function () { notify(false); });
+          } else {
+            notify(false);
           }
         });
       });
@@ -644,7 +653,7 @@ async function renderShell({
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <script>try{var l=localStorage.getItem('frontier-ai-feed-lang');if(l==='en'||l==='ja')document.documentElement.setAttribute('data-feed-lang',l);}catch(e){}</script>
+  <script>try{var l=localStorage.getItem('frontier-ai-feed-lang');if(l==='en'||l==='ja'){document.documentElement.setAttribute('data-feed-lang',l);document.documentElement.lang=l;}}catch(e){}</script>
   <title>${esc(pageTitle)}</title>
   <meta name="description" content="${esc(siteConfig.description)}">
   <link rel="canonical" href="${esc(canonicalUrl)}">
@@ -702,7 +711,7 @@ function renderBenchmarksSection(benchmarks: BenchmarkLink[]): string {
         .map(
           (b) => `
             <li>
-              <a class="group -mx-2 block rounded-lg px-2 py-1.5 no-underline transition-colors hover:bg-surface-muted" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer" title="${esc(b.description)}">
+              <a class="group -mx-2 block rounded-lg px-2 py-1.5 no-underline transition-colors hover:bg-surface-muted" href="${esc(safeHttpUrl(b.url))}" target="_blank" rel="noopener noreferrer" title="${esc(b.description)}">
                 <span class="block text-xs font-semibold text-ink transition-colors group-hover:text-brand">${esc(b.name)} ↗</span>
                 <p class="line-clamp-1 text-[11px] text-ink-muted">${esc(b.description)}</p>
               </a>
@@ -814,9 +823,10 @@ export async function buildIndexHtml({
           const itemJst = formatJstSlashDateTime(item.publishedAt);
           const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
           const tagsHtml = tags
-            .map(
-              (t) =>
-                `<span class="rounded-md bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">${esc(t)}</span>`
+            .map((t) =>
+              t === 'Deprecation'
+                ? `<span class="rounded-md border border-brand/40 bg-brand-surface px-2 py-0.5 text-xs font-bold text-brand">${esc(t)}</span>`
+                : `<span class="rounded-md bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">${esc(t)}</span>`
             )
             .join('');
           const titleJa = item.titleJa || item.title;
@@ -825,8 +835,10 @@ export async function buildIndexHtml({
           const originalSublineHtml = hasDistinctJaTitle
             ? `<span data-lang-text="ja" lang="en" class="mb-1 block truncate text-xs font-medium text-ink-muted">${esc(item.title)}</span>`
             : '';
-          const thumbHtml = item.image
-            ? `<a class="aspect-video w-full shrink-0 overflow-clip rounded-lg border border-line bg-surface-muted sm:w-36" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover" src="${esc(item.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
+          const safeItemUrl = safeHttpUrl(item.url);
+          const safeImgUrl = item.image ? safeHttpUrl(item.image, '') : '';
+          const thumbHtml = safeImgUrl
+            ? `<a class="aspect-video w-full shrink-0 overflow-clip rounded-lg border border-line bg-surface-muted sm:w-36" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover" src="${esc(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
             : '';
           return `
             <li class="entry-row flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 sm:flex-row sm:items-center sm:px-4.5" data-lab="${esc(item.labId)}">
@@ -836,7 +848,7 @@ export async function buildIndexHtml({
                   <time class="font-mono text-xs font-medium text-ink-muted" data-entry-time datetime="${esc(item.publishedAt.toISOString())}">${esc(itemJst)}</time>
                   <div class="flex flex-wrap gap-1.5">${tagsHtml}</div>
                 </div>
-                <a class="mb-1 inline-block text-base font-bold text-ink underline-offset-3 hover:text-brand hover:underline" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
+                <a class="mb-1 inline-block text-base font-bold text-ink underline-offset-3 hover:text-brand hover:underline" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
                 ${originalSublineHtml}
                 <p class="line-clamp-2 overflow-clip text-sm text-ink-muted"><span data-lang-text="ja">${esc(summaryJa)}</span><span data-lang-text="en" lang="en">${esc(item.summary)}</span></p>
               </div>
@@ -950,7 +962,7 @@ export async function buildIndexHtml({
       <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
         <span>確認日時: <time class="font-mono font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
         <span>最新記事日時: <time class="font-mono font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
-        <span>自動更新: 毎日 <span class="font-mono font-semibold text-ink">8時</span>・<span class="font-mono font-semibold text-ink">18時</span> (JST)</span>
+        <span>自動更新: 毎日 <span class="font-mono font-semibold text-ink">07:37</span>・<span class="font-mono font-semibold text-ink">18:17</span> (JST)</span>
         <a class="font-bold text-brand underline-offset-3 hover:underline" href="labs/">ラボ別の個別フィードはこちら →</a>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
@@ -1072,7 +1084,7 @@ export async function buildLabsHtml({
         .slice(0, 3)
         .map(
           (it) =>
-            `<li class="flex min-w-0 items-baseline gap-2"><time class="shrink-0 font-mono text-xs text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatJstSlashDateTime(it.publishedAt))}</time><a class="min-w-0 truncate underline-offset-3 hover:text-brand hover:underline" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(it.titleJa || it.title)}</span><span data-lang-text="en" lang="en">${esc(it.title)}</span></a></li>`
+            `<li class="flex min-w-0 items-baseline gap-2"><time class="shrink-0 font-mono text-xs text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatJstSlashDateTime(it.publishedAt))}</time><a class="min-w-0 truncate underline-offset-3 hover:text-brand hover:underline" href="${esc(safeHttpUrl(it.url))}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(it.titleJa || it.title)}</span><span data-lang-text="en" lang="en">${esc(it.title)}</span></a></li>`
         )
         .join('');
 
@@ -1086,7 +1098,7 @@ export async function buildLabsHtml({
         <p class="min-w-0 text-sm text-ink-muted">${esc(lab.tagline)}</p>
         <div class="flex min-w-0 items-center justify-between gap-2 text-xs text-ink-muted">
           <span class="min-w-0 truncate">最新記事: <time class="font-mono"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
-          <a class="shrink-0 font-semibold text-brand underline-offset-3 hover:underline" href="${esc(lab.homepage)}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
+          <a class="shrink-0 font-semibold text-brand underline-offset-3 hover:underline" href="${esc(safeHttpUrl(lab.homepage))}" target="_blank" rel="noopener noreferrer">公式ページ ↗</a>
         </div>
         <ul class="flex min-w-0 flex-col gap-1.5 border-t border-line pt-2.5 text-xs" aria-label="${esc(lab.name)}の最新記事">
           ${previewItemsHtml}
@@ -1129,7 +1141,7 @@ export async function buildLabsHtml({
                 <span class="shrink-0 rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-muted">${typeLabel}</span>
                 <span class="min-w-0 font-medium text-ink">${esc(src.label)}</span>
               </div>
-              <a class="min-w-0 truncate text-right font-mono text-ink-muted underline-offset-3 [direction:rtl] hover:text-brand hover:underline" href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer"><bdi>${esc(sourceUrl)} ↗</bdi></a>
+              <a class="min-w-0 truncate text-right font-mono text-ink-muted underline-offset-3 [direction:rtl] hover:text-brand hover:underline" href="${esc(safeHttpUrl(sourceUrl))}" target="_blank" rel="noopener noreferrer"><bdi>${esc(sourceUrl)} ↗</bdi></a>
             </li>`;
         })
         .join('');
@@ -1260,6 +1272,12 @@ function formatJapaneseDateWithWeekday(yyyyMmDd: string): string {
   const utcDate = new Date(Date.UTC(y, m - 1, d));
   const w = WEEKDAYS_JA[utcDate.getUTCDay()];
   return `${y}年${m}月${d}日 (${w})`;
+}
+
+function safeHttpUrl(url: unknown, fallback = '#'): string {
+  const s = String(url ?? '').trim();
+  if (/^https?:\/\//i.test(s)) return s;
+  return fallback;
 }
 
 function esc(str: unknown): string {

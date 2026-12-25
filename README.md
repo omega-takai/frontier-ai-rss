@@ -23,14 +23,14 @@ https://omega-takai.github.io/frontier-ai-rss/
 
 ## 収集対象
 
-取得元と抽出ルール（除外カテゴリ 31 タグ・モデル比較ベンチマーク 8 件を含む）は [`data/sources.json`](./data/sources.json) で管理しています（毎日 8時・18時 JST に自動更新）。
+取得元と抽出ルール（除外カテゴリ 31 タグ・重要発表 allowlist・モデル廃止通知優先保持・モデル比較ベンチマーク 8 件を含む）は [`data/sources.json`](./data/sources.json) で管理しています（毎日 07:37・18:17 JST に自動更新）。
 
-- **OpenAI**: News / Developers Blog / Cookbook / ChatGPT Release Notes
-- **Anthropic**: Newsroom / Research / Engineering / Frontier Red Team
-- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog / CEO & Cloud AI Blog / Workspace Product Announcements / Gemini Apps Release Notes
+- **OpenAI**: News / Developers Blog / Release Notes / Cookbook
+- **Anthropic**: Newsroom / Claude Changelog / Research / Engineering
+- **Google**: DeepMind Blog / Gemini Blog / Google Research Blog / Cloud & Enterprise AI Blog / Workspace Product Announcements / Gemini Apps Release Notes
 - **xAI**: Grok News (`grok.com/news`) / Grok Product Changelog (`Grok Build` & `Grok Bot`) / SpaceXSI News / Developer Release Notes
-- **Amazon**: Amazon Science / AWS News Blog (AI) / AWS ML Blog
-- **Meta AI**: Meta AI Blog / Engineering at Meta (AI Research) / Meta Newsroom (AI)
+- **Amazon**: AWS News Blog (AI) / AWS ML Blog
+- **Meta AI**: Meta AI Blog / Engineering at Meta (AI Research)
 - **Mistral AI**: Mistral AI News RSS
 
 ## 開発

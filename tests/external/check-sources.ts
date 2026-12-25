@@ -64,6 +64,9 @@ async function main(): Promise<void> {
 
         for (const item of extracted) {
           if (!item.title) throw new Error(`Empty title on item ${item.url}`);
+          if (item.title.includes('\uFFFD') || item.summary.includes('\uFFFD')) {
+            throw new Error(`Replacement character (U+FFFD / mojibake) detected on "${item.title}"`);
+          }
           if (!/^https?:\/\//i.test(item.url)) throw new Error(`Invalid URL: ${item.url}`);
           if (!(item.publishedAt instanceof Date) || Number.isNaN(item.publishedAt.getTime())) {
             throw new Error(`Invalid publishedAt date on "${item.title}"`);
@@ -159,6 +162,35 @@ async function main(): Promise<void> {
         console.warn(`  ⚠️  [${lab.id}] OGP spot check warning on ${targetUrl}: ${formatError(err)}`);
       }
     }
+  }
+
+  // Advisory health check for configured benchmark links (HTTP 403 treated as bot-protection warning)
+  if (config.benchmarks && config.benchmarks.length > 0) {
+    console.log(`[external-test] Checking ${config.benchmarks.length} benchmark links (advisory)...`);
+    await Promise.all(
+      config.benchmarks.map(async (bench) => {
+        const startedAt = Date.now();
+        try {
+          const res = await fetch(bench.url, {
+            method: 'HEAD',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(8000),
+          });
+          const durationMs = Date.now() - startedAt;
+          if (res.ok) {
+            console.log(`  🔗 [benchmark] ${bench.name}: HTTP ${res.status} (${durationMs}ms)`);
+          } else if (res.status === 403 || res.status === 405) {
+            console.warn(
+              `  ⚠️  [benchmark] ${bench.name}: HTTP ${res.status} (possible bot protection or HEAD unsupported) (${durationMs}ms)`
+            );
+          } else {
+            console.warn(`  ⚠️  [benchmark] ${bench.name}: HTTP ${res.status} (${durationMs}ms)`);
+          }
+        } catch (err) {
+          console.warn(`  ⚠️  [benchmark] ${bench.name} check warning: ${formatError(err)}`);
+        }
+      })
+    );
   }
 
   const passedCount = results.filter((r) => r.status === 'passed').length;
