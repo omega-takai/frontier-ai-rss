@@ -57,3 +57,30 @@ export function esc(str: unknown): string {
 export function bi(ja: string, en: string): string {
   return `<span data-lang-text="ja">${esc(ja)}</span><span data-lang-text="en" lang="en">${esc(en)}</span>`;
 }
+
+export interface CategoryColorPair {
+  bg: string;
+  fg: string;
+}
+
+const BRUTUS_LAB_CATEGORY_COLORS: Record<string, CategoryColorPair> = {
+  openai: { bg: '#00c6ac', fg: '#101010' },    // Turquoise
+  anthropic: { bg: '#b87333', fg: '#101010' }, // Copper
+  google: { bg: '#275ba1', fg: '#ffffff' },    // Deep Navy
+  xai: { bg: '#191919', fg: '#ffffff' },       // Charcoal
+  amazon: { bg: '#ab9a86', fg: '#101010' },    // Magazine Beige
+  meta: { bg: '#5fb7ff', fg: '#101010' },      // Sky Blue
+  mistral: { bg: '#e63946', fg: '#ffffff' },   // Tomato Red
+};
+
+const BRUTUS_FALLBACK_CATEGORY_COLOR: CategoryColorPair = {
+  bg: '#577590', // Slate Blue
+  fg: '#ffffff',
+};
+
+/**
+ * BRUTUS の特集カテゴリカラーパレットをラボ ID に割り当てる。
+ */
+export function getBrutusLabCategoryColor(labId: string): CategoryColorPair {
+  return BRUTUS_LAB_CATEGORY_COLORS[labId] || BRUTUS_FALLBACK_CATEGORY_COLOR;
+}

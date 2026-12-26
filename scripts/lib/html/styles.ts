@@ -16,9 +16,11 @@ const TAILWIND_INPUT_CSS = `
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Yu Mincho", "YuMincho", "游明朝", "Hiragino Mincho ProN", "Shippori Mincho", "Noto Serif JP", serif;
-  --font-display: "Gill Sans Nova", "Gill Sans", "Gill Sans MT", "Avenir Next", "Helvetica Neue", sans-serif;
-  --font-sans: var(--font-serif);
+  /* BRUTUS typography: Tsukushi Gothic Pro B/E/H (sans-serif fallback only) + Futura PT */
+  --font-sans: "FOT-筑紫ゴシック Pro B", sans-serif;
+  --font-subhead: "FOT-筑紫ゴシック Pro E", sans-serif;
+  --font-heading: "FOT-筑紫ゴシック Pro H", sans-serif;
+  --font-display: futura-pt, Futura, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-canvas: var(--token-canvas);
@@ -28,39 +30,60 @@ const TAILWIND_INPUT_CSS = `
   --color-ink-muted: var(--token-ink-muted);
   --color-line: var(--token-line);
   --color-line-subtle: var(--token-line-subtle);
+  --color-band: var(--token-band);
+  --color-lang-bg: var(--token-lang-bg);
+  --color-beige: var(--token-beige);
+  --color-cream: var(--token-cream);
+  --color-footer: var(--token-footer);
+  --color-footer-ink: var(--token-footer-ink);
   --color-brand: var(--token-brand);
   --color-on-brand: var(--token-on-brand);
   --color-brand-surface: var(--token-brand-surface);
   --color-danger: var(--token-danger);
+  --color-success: var(--token-success);
 }
 
 @layer base {
   :root {
     color-scheme: light dark;
 
-    /* BAKE INC. palette — Paper Cream / Pure Black / Charcoal / Semantic Danger */
-    --token-canvas-light: #f0f0e9;
-    --token-canvas-dark: #141412;
+    /* BRUTUS palette — Page White / Brutus Ink / Charcoal / Magazine Beige / Soft Cream / Footer Slate */
+    --token-canvas-light: #ffffff;
+    --token-canvas-dark: #101010;
     --token-surface-light: #ffffff;
-    --token-surface-dark: #1c1c19;
-    --token-surface-muted-light: #e7e7de;
-    --token-surface-muted-dark: #262622;
-    --token-ink-light: #000000;
-    --token-ink-dark: #f0f0e9;
-    --token-ink-muted-light: #424242;
-    --token-ink-muted-dark: #b8b8ae;
-    --token-line-light: #000000;
-    --token-line-dark: #5c5c53;
-    --token-line-subtle-light: #c8c8bc;
-    --token-line-subtle-dark: #383832;
-    --token-brand-light: #000000;
-    --token-brand-dark: #f0f0e9;
+    --token-surface-dark: #191919;
+    --token-surface-muted-light: #eaeaea;
+    --token-surface-muted-dark: #242424;
+    --token-ink-light: #101010;
+    --token-ink-dark: #ffffff;
+    --token-ink-muted-light: #595959;
+    --token-ink-muted-dark: #b3b3b3;
+    --token-line-light: #191919;
+    --token-line-dark: #333333;
+    --token-line-subtle-light: #eaeaea;
+    --token-line-subtle-dark: #2a2a2a;
+    --token-band-light: #191919;
+    --token-band-dark: #0a0a0a;
+    --token-lang-bg-light: #212729;
+    --token-lang-bg-dark: #212729;
+    --token-beige-light: #e2dfd7;
+    --token-beige-dark: #24221d;
+    --token-cream-light: #f4f3ef;
+    --token-cream-dark: #161614;
+    --token-footer-light: #394045;
+    --token-footer-dark: #212729;
+    --token-footer-ink-light: #2e2e2e;
+    --token-footer-ink-dark: #141414;
+    --token-brand-light: #191919;
+    --token-brand-dark: #ffffff;
     --token-on-brand-light: #ffffff;
-    --token-on-brand-dark: #141412;
-    --token-brand-surface-light: #e4e4da;
-    --token-brand-surface-dark: #2c2c27;
-    --token-danger-light: #a83232;
-    --token-danger-dark: #e06c6c;
+    --token-on-brand-dark: #101010;
+    --token-brand-surface-light: #e2dfd7;
+    --token-brand-surface-dark: #2c2924;
+    --token-danger-light: #e63946;
+    --token-danger-dark: #ff6b74;
+    --token-success-light: #00c6ac;
+    --token-success-dark: #00c6ac;
 
     --token-canvas: var(--token-canvas-light);
     --token-surface: var(--token-surface-light);
@@ -69,16 +92,23 @@ const TAILWIND_INPUT_CSS = `
     --token-ink-muted: var(--token-ink-muted-light);
     --token-line: var(--token-line-light);
     --token-line-subtle: var(--token-line-subtle-light);
+    --token-band: var(--token-band-light);
+    --token-lang-bg: var(--token-lang-bg-light);
+    --token-beige: var(--token-beige-light);
+    --token-cream: var(--token-cream-light);
+    --token-footer: var(--token-footer-light);
+    --token-footer-ink: var(--token-footer-ink-light);
     --token-brand: var(--token-brand-light);
     --token-on-brand: var(--token-on-brand-light);
     --token-brand-surface: var(--token-brand-surface-light);
     --token-danger: var(--token-danger-light);
+    --token-success: var(--token-success-light);
 
     /* Fluid spacing tokens (viewport fallback, enhanced to container units on .page-shell) */
-    --space-page-x: clamp(1.25rem, 4dvw, 4rem);
-    --space-section-y: clamp(2.5rem, 5dvw, 5rem);
-    --space-card: clamp(1.25rem, 2.5dvw, 1.75rem);
-    --space-gap: clamp(1rem, 2.2dvw, 1.75rem);
+    --space-page-x: clamp(1rem, 4dvw, 3.5rem);
+    --space-section-y: clamp(2.5rem, 4.5dvw, 4.5rem);
+    --space-card: clamp(1rem, 2dvw, 1.5rem);
+    --space-gap: clamp(1rem, 2dvw, 1.5rem);
 
     @media (prefers-color-scheme: dark) {
       --token-canvas: var(--token-canvas-dark);
@@ -88,10 +118,17 @@ const TAILWIND_INPUT_CSS = `
       --token-ink-muted: var(--token-ink-muted-dark);
       --token-line: var(--token-line-dark);
       --token-line-subtle: var(--token-line-subtle-dark);
+      --token-band: var(--token-band-dark);
+      --token-lang-bg: var(--token-lang-bg-dark);
+      --token-beige: var(--token-beige-dark);
+      --token-cream: var(--token-cream-dark);
+      --token-footer: var(--token-footer-dark);
+      --token-footer-ink: var(--token-footer-ink-dark);
       --token-brand: var(--token-brand-dark);
       --token-on-brand: var(--token-on-brand-dark);
       --token-brand-surface: var(--token-brand-surface-dark);
       --token-danger: var(--token-danger-dark);
+      --token-success: var(--token-success-dark);
     }
 
     @supports (color: light-dark(white, black)) {
@@ -102,20 +139,25 @@ const TAILWIND_INPUT_CSS = `
       --token-ink-muted: light-dark(var(--token-ink-muted-light), var(--token-ink-muted-dark));
       --token-line: light-dark(var(--token-line-light), var(--token-line-dark));
       --token-line-subtle: light-dark(var(--token-line-subtle-light), var(--token-line-subtle-dark));
+      --token-band: light-dark(var(--token-band-light), var(--token-band-dark));
+      --token-lang-bg: light-dark(var(--token-lang-bg-light), var(--token-lang-bg-dark));
+      --token-beige: light-dark(var(--token-beige-light), var(--token-beige-dark));
+      --token-cream: light-dark(var(--token-cream-light), var(--token-cream-dark));
+      --token-footer: light-dark(var(--token-footer-light), var(--token-footer-dark));
+      --token-footer-ink: light-dark(var(--token-footer-ink-light), var(--token-footer-ink-dark));
       --token-brand: light-dark(var(--token-brand-light), var(--token-brand-dark));
       --token-on-brand: light-dark(var(--token-on-brand-light), var(--token-on-brand-dark));
       --token-brand-surface: light-dark(var(--token-brand-surface-light), var(--token-brand-surface-dark));
       --token-danger: light-dark(var(--token-danger-light), var(--token-danger-dark));
+      --token-success: light-dark(var(--token-success-light), var(--token-success-dark));
     }
 
     accent-color: var(--token-brand);
   }
 
   html {
-    font-feature-settings: "palt";
     word-break: normal;
     overflow-wrap: break-word;
-    line-break: strict;
   }
 
   .page-shell {
@@ -125,9 +167,9 @@ const TAILWIND_INPUT_CSS = `
 
   @supports (width: 1cqi) {
     .page-shell {
-      --space-page-x: clamp(1.25rem, 4.5cqi, 4rem);
-      --space-card: clamp(1.25rem, 2.5cqi, 1.75rem);
-      --space-gap: clamp(1rem, 2.2cqi, 1.75rem);
+      --space-page-x: clamp(1rem, 4cqi, 3.5rem);
+      --space-card: clamp(1rem, 2cqi, 1.5rem);
+      --space-gap: clamp(1rem, 2cqi, 1.5rem);
     }
   }
 

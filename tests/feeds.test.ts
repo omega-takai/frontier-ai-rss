@@ -2174,7 +2174,7 @@ test('parseGeminiApiChangelog and parseAwsReleaseNotesHtml extract official API 
   assert.ok(html.includes('AI Model Benchmarks Quick Reference'));
 });
 
-test('BAKE design system tokens, typography, square borders, and flat hierarchy are applied across index and labs HTML', async () => {
+test('BRUTUS design system tokens, typography, category palette, magazine bands, and breakpoint-free liquid grids are applied', async () => {
   const sampleItem: FeedItem = {
     id: 'https://openai.com/index/gpt-6',
     url: 'https://openai.com/index/gpt-6',
@@ -2233,50 +2233,54 @@ test('BAKE design system tokens, typography, square borders, and flat hierarchy 
     ['index.html', indexHtml],
     ['labs/index.html', labsHtml],
   ] as const) {
-    // Paper Cream / Pure Black / Charcoal / Semantic Danger palette tokens
-    assert.ok(html.includes('#f0f0e9'), `${label} should include Paper Cream #f0f0e9`);
-    assert.ok(html.includes('#000000'), `${label} should include Pure Black #000000`);
-    assert.ok(html.includes('#424242'), `${label} should include Charcoal #424242`);
-    assert.ok(html.includes('#a83232'), `${label} should include Semantic Danger #a83232`);
+    // BRUTUS palette tokens
+    for (const hex of ['#ffffff', '#101010', '#191919', '#e2dfd7', '#f4f3ef', '#394045', '#212729', '#e63946', '#00c6ac']) {
+      assert.ok(html.includes(hex), `${label} should include BRUTUS color ${hex}`);
+    }
 
-    // Typography duo + palt OpenType feature
-    assert.ok(html.includes('font-feature-settings: "palt"'), `${label} should apply palt`);
-    assert.ok(html.includes('YuMincho'), `${label} should include YuMincho serif stack`);
-    assert.ok(html.includes('Gill Sans Nova'), `${label} should include Gill Sans Nova display stack`);
+    // BRUTUS typography: Tsukushi Gothic Pro B/E/H + futura-pt; NO Hiragino/Yu Gothic/palt
+    const styleBlock = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
+    assert.ok(styleBlock.includes('FOT-筑紫ゴシック Pro B'), `${label} should use Tsukushi Gothic Pro B`);
+    assert.ok(styleBlock.includes('FOT-筑紫ゴシック Pro E'), `${label} should use Tsukushi Gothic Pro E`);
+    assert.ok(styleBlock.includes('FOT-筑紫ゴシック Pro H'), `${label} should use Tsukushi Gothic Pro H`);
+    assert.ok(styleBlock.includes('futura-pt'), `${label} should use futura-pt`);
+    assert.equal(/Hiragino|YuMincho|Yu Mincho|游明朝|游ゴシック|font-feature-settings:\s*"palt"/.test(styleBlock), false, `${label} must not include BAKE/Hiragino/YuGothic fonts or palt`);
 
-    // Display headings & BAKE airy lead paragraph
-    assert.ok(html.includes('font-display'), `${label} should use font-display utility`);
-    assert.ok(html.includes('leading-[2.5]'), `${label} should use 2.5 fluid lead line-height`);
-    assert.ok(html.includes('tracking-[0.1em]'), `${label} should use 0.1em lead letter-spacing`);
+    // Tight magazine line-height 1.5
+    assert.ok(html.includes('leading-[1.5]'), `${label} should use magazine line-height 1.5`);
 
     // Zero breakpoints (pure liquid design using minmax() grids, clamp(), and container units)
     const classAttrs = [...html.matchAll(/\bclass="([^"]*)"/g)].map((m) => m[1]);
     for (const cls of classAttrs) {
       assert.equal(/\b(?:sm|md|lg|xl|2xl):/.test(cls), false, `${label} should not use breakpoint prefixes (found in "${cls}")`);
     }
-    const styleBlock = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
     assert.equal(/@media\s*\(\s*(?:min-width|max-width|width\s*>=|width\s*<=)/.test(styleBlock), false, `${label} stylesheet should not contain width-based @media breakpoints`);
     assert.ok(styleBlock.includes('container-type: inline-size'), `${label} should enable container-type: inline-size`);
     assert.ok(styleBlock.includes('clamp('), `${label} should use fluid clamp() values`);
 
-    // Square corners (0px) and flat surfaces without decorative rounded pills/cards or heavy default shadows
+    // Square corners (0px) and flat surfaces without decorative rounded pills/cards or shadows
     assert.equal(/\brounded-(?:xl|lg|md|full)\b/.test(html), false, `${label} should not retain rounded-* utilities`);
-    assert.equal(/\bshadow-(?:2xs|lg)\b/.test(html), false, `${label} should not retain shadow-2xs/shadow-lg`);
+    assert.equal(/\bshadow-(?:2xs|sm|md|lg|xl)\b/.test(html), false, `${label} should not retain box shadows`);
+
+    // Full-width magazine color bands
+    assert.ok(html.includes('bg-band'), `${label} should render charcoal header band`);
+    assert.ok(html.includes('bg-beige'), `${label} should render magazine beige band`);
+    assert.ok(html.includes('bg-cream'), `${label} should render soft cream band`);
+    assert.ok(html.includes('bg-footer'), `${label} should render footer slate band`);
   }
 
-  // Compiled display font + Deprecation danger token + custom popover shadow + minmax() grids
-  assert.ok(indexHtml.includes('FRONTIER AI'));
-  assert.ok(indexHtml.includes('BENCHMARKS'));
-  assert.ok(indexHtml.includes('TIMELINE'));
+  // Bilingual magazine section headers + category palette + minmax() liquid grids
+  assert.ok(indexHtml.includes('FEATURE'));
+  assert.ok(indexHtml.includes('RECOMMEND'));
+  assert.ok(indexHtml.includes("WHAT'S NEW"));
   assert.ok(indexHtml.includes('entry-grid'));
+  assert.ok(indexHtml.includes('aspect-[4/3]') || indexHtml.includes('bg-danger'));
   assert.ok(indexHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
   assert.ok(indexHtml.includes('repeat(auto-fit,minmax(min(100%,15rem),1fr))'));
-  assert.ok(indexHtml.includes('border-danger'));
-  assert.ok(indexHtml.includes('text-danger'));
-  assert.ok(indexHtml.includes('shadow-[0_8px_32px_rgba(0,0,0,0.08)]'));
+  assert.ok(indexHtml.includes('bg-danger'));
 
-  assert.ok(labsHtml.includes('LABS'));
   assert.ok(labsHtml.includes('DIRECTORY'));
+  assert.ok(labsHtml.includes('LABS'));
   assert.ok(labsHtml.includes('SOURCES'));
   assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
   assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,26rem),1fr))'));

@@ -7,6 +7,7 @@ import {
   formatJapaneseDateWithWeekday,
   formatJstDateKey,
   formatJstSlashDateTime,
+  getBrutusLabCategoryColor,
   safeHttpUrl,
   serializeJsonLd,
 } from './html/utils.ts';
@@ -62,17 +63,18 @@ async function renderShell({
   const allHref = activePage === 'all' ? './' : `${rootPrefix}`;
   const labsHref = activePage === 'labs' ? './' : `${rootPrefix}labs/`;
   const navLinkClass =
-    'inline-flex min-h-11 items-center rounded-none border-b-2 border-transparent px-4 py-2 font-display text-sm font-medium tracking-[0.04em] text-ink-muted transition-colors hover:text-ink aria-[current=page]:border-b-ink aria-[current=page]:text-ink';
+    'inline-flex min-h-10 items-center rounded-none border-b-2 border-transparent px-3.5 py-2 font-display text-sm font-semibold tracking-[0.04em] uppercase text-white/75 transition-colors hover:text-white aria-[current=page]:border-b-white aria-[current=page]:text-white';
   const langBtnClass =
-    'inline-flex min-h-11 cursor-pointer items-center rounded-none border border-transparent px-3.5 py-2 font-display text-xs font-medium tracking-[0.06em] text-ink-muted transition-colors hover:border-line-subtle hover:text-ink aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand';
+    'inline-flex min-h-9 cursor-pointer items-center rounded-none px-3 py-1.5 font-display text-xs font-semibold tracking-[0.04em] text-white/75 transition-colors hover:text-white aria-pressed:bg-white aria-pressed:text-[#101010]';
 
-  const bodyMarkup = `<body class="min-h-dvh bg-canvas font-serif text-[0.984375rem] leading-[1.5] text-ink antialiased">
-  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-none focus:bg-brand focus:px-4 focus:py-2.5 focus:font-serif focus:text-sm focus:font-normal focus:text-on-brand">${bi('メインコンテンツへスキップ', 'Skip to main content')}</a>
+  const bodyMarkup = `<body class="min-h-dvh bg-canvas font-sans text-[clamp(0.9375rem,0.9rem+0.25dvw,1.125rem)] leading-[1.5] tracking-normal text-ink antialiased">
+  <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-none focus:bg-band focus:px-4 focus:py-2.5 focus:font-sans focus:text-sm focus:text-white">${bi('メインコンテンツへスキップ', 'Skip to main content')}</a>
   <div id="copy-status-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-  <div class="page-shell mx-auto w-full max-w-[82rem] px-[var(--space-page-x)] pb-[clamp(4rem,8dvw,7rem)]">
-    <header class="border-b border-line pt-[clamp(2rem,4dvw,3.5rem)] pb-[var(--space-section-y)]">
-      <div class="mb-[clamp(2rem,4dvw,3.5rem)] flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-b border-line-subtle pb-5">
-        <a class="inline-flex min-h-11 items-center font-serif text-base font-normal tracking-[0.12em] text-ink no-underline underline-offset-4 hover:underline" href="${esc(allHref)}">Frontier AI RSS Hub</a>
+
+  <header>
+    <div class="bg-band text-white">
+      <div class="page-shell mx-auto flex w-full max-w-[88rem] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-[var(--space-page-x)] py-3.5">
+        <a class="inline-flex min-h-10 items-center font-display text-lg font-extrabold leading-none tracking-[0.06em] uppercase text-white no-underline hover:opacity-80" href="${esc(allHref)}">FRONTIER AI</a>
         <div class="flex flex-wrap items-center gap-4">
           <nav aria-label="ページ切替">
             <ul class="flex flex-wrap gap-1">
@@ -80,24 +82,37 @@ async function renderShell({
               <li><a class="${navLinkClass}" href="${esc(labsHref)}" data-text-ja="ラボ別フィード一覧" data-text-en="Per-Lab Feeds"${activePage === 'labs' ? ' aria-current="page"' : ''}>ラボ別フィード一覧</a></li>
             </ul>
           </nav>
-          <div class="flex items-center border border-line-subtle bg-surface" role="group" aria-label="フィード言語切替">
+          <div class="flex items-center bg-lang-bg p-0.5" role="group" aria-label="フィード言語切替">
             <button type="button" class="${langBtnClass}" data-lang-switch="ja" aria-pressed="true">日本語</button>
             <button type="button" class="${langBtnClass}" data-lang-switch="en" aria-pressed="false">English</button>
           </div>
         </div>
       </div>
-      ${heroExtraHtml}
-    </header>
+    </div>
+    <div class="bg-canvas py-[var(--space-section-y)]">
+      <div class="page-shell mx-auto w-full max-w-[88rem] px-[var(--space-page-x)]">
+        ${heroExtraHtml}
+      </div>
+    </div>
+  </header>
 
-    <main id="main-content">
-      ${mainHtml}
-    </main>
+  <main id="main-content">
+    ${mainHtml}
+  </main>
 
-    <footer class="mt-[clamp(4rem,7dvw,7rem)] flex flex-wrap items-baseline justify-between gap-4 border-t border-line pt-[clamp(2rem,4dvw,3rem)] pb-6 text-xs text-ink-muted">
-      <span class="font-serif leading-[1.8]">${bi('タイトル・リンク・短い抜粋のみを配信しています。各記事の著作権は元のAIラボに帰属します。', 'Publishes titles, links, and short excerpts only. Original rights belong to respective AI labs.')}</span>
-      <span class="font-display tracking-[0.04em]">Powered by Node.js <code class="font-mono">feed</code> + Tailwind CSS v4 + GitHub Pages</span>
-    </footer>
-  </div>
+  <footer class="text-white">
+    <div class="bg-footer">
+      <div class="page-shell mx-auto flex w-full max-w-[88rem] flex-wrap items-baseline justify-between gap-4 px-[var(--space-page-x)] py-10">
+        <span class="font-display text-base font-extrabold tracking-[0.06em] uppercase text-white">FRONTIER AI RSS HUB</span>
+        <span class="font-sans text-xs leading-[1.5] text-white/85">${bi('タイトル・リンク・短い抜粋のみを配信しています。各記事の著作権は元のAIラボに帰属します。', 'Publishes titles, links, and short excerpts only. Original rights belong to respective AI labs.')}</span>
+      </div>
+    </div>
+    <div class="bg-footer-ink">
+      <div class="page-shell mx-auto flex w-full max-w-[88rem] flex-wrap items-baseline justify-between gap-2 px-[var(--space-page-x)] py-4 text-xs text-white/75">
+        <span class="font-display tracking-[0.04em]">Powered by Node.js <code class="font-mono">feed</code> + Tailwind CSS v4 + GitHub Pages</span>
+      </div>
+    </div>
+  </footer>
 
   <script>
     (function () {
@@ -506,13 +521,13 @@ export interface BuildIndexHtmlParams {
 }
 
 const BTN_BASE =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-none border border-line bg-surface px-4 py-2 font-serif text-sm font-normal text-ink transition-colors hover:bg-brand-surface';
+  'inline-flex min-h-10 cursor-pointer items-center justify-center rounded-none border border-line-subtle bg-surface px-4 py-2 font-sans text-sm font-normal text-ink transition-opacity hover:opacity-75';
 const BTN_PRIMARY =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-none border border-brand bg-brand px-4 py-2 font-serif text-sm font-normal text-on-brand transition-opacity hover:opacity-80';
+  'inline-flex min-h-10 cursor-pointer items-center justify-center rounded-none bg-band px-5 py-2 font-sans text-sm font-normal text-white transition-opacity hover:opacity-80';
 const BTN_OUTLINE =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center rounded-none border border-line bg-brand-surface px-4 py-2 font-display text-sm font-medium tracking-[0.04em] text-ink transition-colors hover:bg-brand hover:text-on-brand';
+  'inline-flex min-h-10 cursor-pointer items-center justify-center rounded-none bg-brand-surface px-4 py-2 font-display text-sm font-semibold uppercase tracking-[0.04em] text-ink transition-opacity hover:opacity-80';
 const PILL_CLASS =
-  'min-h-10 cursor-pointer rounded-none border border-line-subtle bg-surface px-4 py-2 font-display text-xs font-medium tracking-[0.04em] text-ink-muted transition-colors hover:border-ink hover:text-ink aria-pressed:border-brand aria-pressed:bg-brand aria-pressed:text-on-brand';
+  'min-h-9 cursor-pointer rounded-none bg-surface px-3.5 py-1.5 font-display text-xs font-semibold uppercase tracking-[0.04em] text-ink transition-opacity hover:opacity-80 aria-pressed:bg-band aria-pressed:text-white';
 
 /**
  * Render `public/index.html` — Initial screen focused directly on All Feeds timeline.
@@ -559,37 +574,38 @@ export async function buildIndexHtml({
       const rowsHtml = dayItems
         .map((item) => {
           const itemJst = formatJstSlashDateTime(item.publishedAt);
+          const catColor = getBrutusLabCategoryColor(item.labId);
           const tags = [...new Set([...(item.matchedTags || []), ...(item.categories || [])])].slice(0, 4);
           const tagsHtml = tags
             .map((t) =>
               t === 'Deprecation'
-                ? `<span class="rounded-none border border-danger bg-surface px-2 py-0.5 font-display text-xs font-semibold tracking-[0.04em] text-danger">${esc(t)}</span>`
-                : `<span class="rounded-none border border-line-subtle bg-canvas px-2 py-0.5 font-serif text-xs text-ink-muted">${esc(t)}</span>`
+                ? `<span class="rounded-none bg-danger px-2 py-0.5 font-display text-xs font-semibold uppercase tracking-[0.04em] text-white">${esc(t)}</span>`
+                : `<span class="rounded-none bg-cream px-2 py-0.5 font-display text-xs font-normal text-ink-muted">${esc(t)}</span>`
             )
             .join('');
           const titleJa = item.titleJa || item.title;
           const summaryJa = item.summaryJa || item.summary;
           const hasDistinctJaTitle = Boolean(item.titleJa && item.titleJa !== item.title);
           const originalSublineHtml = hasDistinctJaTitle
-            ? `<span data-lang-text="ja" lang="en" class="mb-1.5 block truncate font-display text-xs tracking-[0.02em] text-ink-muted">${esc(item.title)}</span>`
+            ? `<span data-lang-text="ja" lang="en" class="mb-1 block truncate font-display text-xs text-ink-muted">${esc(item.title)}</span>`
             : '';
           const safeItemUrl = safeHttpUrl(item.url);
           const safeImgUrl = item.image ? safeHttpUrl(item.image, '') : '';
           const thumbHtml = safeImgUrl
-            ? `<a class="mb-4 block aspect-video w-full overflow-clip rounded-none border border-line-subtle bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover" src="${esc(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
+            ? `<a class="mb-3.5 block aspect-[4/3] w-full overflow-clip rounded-none bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover transition-opacity hover:opacity-90" src="${esc(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
             : '';
           return `
-            <li class="entry-row flex min-w-0 flex-col rounded-none border border-line-subtle bg-surface p-[var(--space-card)] transition-colors hover:border-ink" data-lab="${esc(item.labId)}">
+            <li class="entry-row flex min-w-0 flex-col rounded-none bg-surface p-[var(--space-card)] transition-opacity hover:opacity-95" data-lab="${esc(item.labId)}">
               ${thumbHtml}
               <div class="flex min-w-0 flex-1 flex-col">
-                <div class="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-ink-muted">
-                  <span class="inline-flex items-center rounded-none border border-line px-2 py-0.5 font-display text-[11px] font-medium tracking-[0.06em] text-ink">${esc(shortLabLabel(item.labId, item.labName))}</span>
-                  <time class="font-mono text-xs font-normal text-ink-muted" data-entry-time datetime="${esc(item.publishedAt.toISOString())}">${esc(itemJst)}</time>
-                  <div class="fluid-wrap-balance flex gap-1.5">${tagsHtml}</div>
+                <div class="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <span class="inline-flex items-center rounded-none bg-(--cat-bg) px-2.5 py-1 font-display text-xs font-semibold leading-none uppercase tracking-[0.04em] text-(--cat-fg)" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
+                  <time class="font-display text-[13px] font-semibold leading-none text-ink-muted" data-entry-time datetime="${esc(item.publishedAt.toISOString())}">${esc(itemJst)}</time>
                 </div>
-                <a class="mb-1.5 inline-block font-serif text-[1.0625rem] leading-[1.5] font-semibold text-ink underline-offset-4 hover:underline" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
+                <a class="mb-1.5 inline-block font-subhead text-base font-bold leading-[1.45] text-ink underline-offset-2 hover:underline" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
                 ${originalSublineHtml}
-                <p class="line-clamp-3 overflow-clip font-serif text-[0.984375rem] leading-[1.6] text-ink-muted"><span data-lang-text="ja">${esc(summaryJa)}</span><span data-lang-text="en" lang="en">${esc(item.summary)}</span></p>
+                <p class="line-clamp-3 overflow-clip font-sans text-sm leading-[1.5] text-ink-muted"><span data-lang-text="ja">${esc(summaryJa)}</span><span data-lang-text="en" lang="en">${esc(item.summary)}</span></p>
+                <div class="fluid-wrap-balance mt-auto flex gap-1.5 pt-3">${tagsHtml}</div>
               </div>
             </li>`;
         })
@@ -597,23 +613,23 @@ export async function buildIndexHtml({
 
       return `
         <section class="date-section scroll-mt-4 flex flex-col gap-4" data-date="${esc(dateKey)}" aria-labelledby="${esc(headingId)}">
-          <div class="sticky top-0 z-10 flex items-center gap-4 bg-canvas/95 py-2.5 backdrop-blur-xs">
+          <div class="sticky top-0 z-10 flex items-center gap-3 bg-cream/95 py-2 backdrop-blur-xs">
             <h3 class="m-0 flex items-center" id="${esc(headingId)}">
               <button
                 type="button"
-                class="date-jump-trigger group inline-flex min-h-9.5 cursor-pointer items-center gap-2 rounded-none border border-line bg-surface px-4 py-1.5 font-serif text-sm font-normal tracking-[0.04em] whitespace-nowrap text-ink transition-colors hover:bg-brand-surface aria-expanded:border-brand aria-expanded:bg-brand-surface aria-expanded:text-ink data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-brand"
+                class="date-jump-trigger group inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-none bg-surface px-3.5 py-1.5 font-display text-sm font-semibold leading-none whitespace-nowrap text-ink transition-colors hover:bg-brand-surface aria-expanded:border-brand aria-expanded:bg-brand-surface aria-expanded:text-ink data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-brand"
                 data-date-trigger="${esc(dateKey)}"
                 aria-controls="date-jump-popover"
                 aria-expanded="false"
               >
                 <time datetime="${esc(dateKey)}">${bi(humanDateJa, humanDateEn)}</time>
-                <svg class="size-3.5 shrink-0 text-ink-muted transition-transform group-aria-expanded:rotate-180" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                <svg class="size-3.5 shrink-0 text-ink-muted transition-transform group-aria-expanded:rotate-180" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
                   <path d="M4 6l4 4 4-4" />
                 </svg>
               </button>
             </h3>
-            <span class="date-rule h-px flex-1 bg-line" aria-hidden="true"></span>
-            <span class="shrink-0 rounded-none border border-line-subtle bg-surface px-2.5 py-0.5 font-mono text-xs font-normal text-ink-muted" data-date-count>${dayItems.length}件</span>
+            <span class="date-rule h-px flex-1 bg-line-subtle" aria-hidden="true"></span>
+            <span class="shrink-0 rounded-none bg-surface px-2.5 py-1 font-display text-xs font-semibold leading-none text-ink-muted" data-date-count>${dayItems.length}件</span>
           </div>
           <ul class="entry-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-[var(--space-gap)]">
             ${rowsHtml}
@@ -624,7 +640,7 @@ export async function buildIndexHtml({
 
   const dateEntries = [...groupedByDate.entries()];
   const shortcutClass =
-    'inline-flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-none border border-line-subtle bg-canvas px-2.5 py-1.5 font-serif text-xs font-normal text-ink transition-colors hover:border-ink hover:bg-brand-surface';
+    'inline-flex min-h-9 flex-1 cursor-pointer items-center justify-center rounded-none bg-cream px-2.5 py-1.5 font-sans text-xs font-normal text-ink transition-opacity hover:opacity-75';
 
   const dateJumpPopoverHtml =
     dateEntries.length > 0
@@ -632,9 +648,9 @@ export async function buildIndexHtml({
       <div
         id="date-jump-popover"
         popover="auto"
-        class="w-72 max-w-[calc(100dvw-24px)] rounded-none border border-line bg-surface p-2 text-ink shadow-[0_8px_32px_rgba(0,0,0,0.08)]"
+        class="w-72 max-w-[calc(100dvw-24px)] rounded-none border border-line-subtle bg-surface p-2 text-ink"
       >
-        <div class="px-2.5 py-1.5 font-serif text-xs font-normal tracking-[0.06em] text-ink-muted">
+        <div class="px-2.5 py-1.5 font-display text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted">
           ${bi('日付へジャンプ', 'Jump to date')}
         </div>
         ${
@@ -657,13 +673,13 @@ export async function buildIndexHtml({
                 href="#date-${esc(dateKey)}"
                 data-jump-date="${esc(dateKey)}"
                 data-current="false"
-                class="flex min-h-9.5 items-center justify-between gap-2 rounded-none px-2.5 py-1.5 font-serif text-sm font-normal text-ink no-underline transition-colors hover:bg-brand-surface data-[current=true]:bg-brand-surface data-[current=true]:font-bold data-[current=true]:text-ink"
+                class="flex min-h-9 items-center justify-between gap-2 rounded-none px-2.5 py-1.5 font-sans text-sm text-ink no-underline transition-colors hover:bg-cream data-[current=true]:bg-brand-surface data-[current=true]:font-bold data-[current=true]:text-ink"
               >
                 <span class="inline-flex items-center gap-2">
-                  <span data-jump-check hidden aria-hidden="true" class="font-mono text-xs font-bold text-ink">✓</span>
+                  <span data-jump-check hidden aria-hidden="true" class="font-display text-xs font-extrabold text-ink">✓</span>
                   <span>${bi(humanDateJa, humanDateEn)}</span>
                 </span>
-                <span class="rounded-none border border-line-subtle bg-canvas px-2 py-0.5 font-mono text-xs font-normal text-ink-muted" data-jump-count="${esc(dateKey)}">${dayItems.length}件</span>
+                <span class="rounded-none bg-cream px-2 py-0.5 font-display text-xs font-semibold text-ink-muted" data-jump-count="${esc(dateKey)}">${dayItems.length}件</span>
               </a>
             </li>`;
               })
@@ -674,13 +690,15 @@ export async function buildIndexHtml({
       : '';
 
   const heroExtraHtml = `
-      <p class="mb-3 font-display text-[clamp(2.5rem,1.5rem+4.5dvw,5.5rem)] font-medium leading-none tracking-[0.02em] text-ink" aria-hidden="true">FRONTIER AI</p>
-      <h1 class="mb-5 font-serif text-[clamp(1.25rem,1.1rem+0.7dvw,1.625rem)] font-normal tracking-[0.06em] text-balance text-ink">${esc(siteConfig.title)}</h1>
-      <p class="mb-[clamp(2rem,4dvw,3rem)] max-w-[60ch] font-serif text-[clamp(1.0625rem,0.98rem+0.4dvw,1.25rem)] leading-[2.5] font-normal tracking-[0.1em] text-ink-muted">${esc(siteConfig.description)}</p>
+      <div class="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span class="font-display text-[clamp(1.1875rem,1rem+0.6dvw,1.5rem)] font-extrabold leading-none uppercase text-ink" aria-hidden="true">FEATURE</span>
+        <h1 class="font-heading text-[clamp(1.375rem,1.1rem+0.9dvw,1.75rem)] font-extrabold leading-[1.4] text-balance text-ink">${esc(siteConfig.title)}</h1>
+      </div>
+      <p class="mb-6 max-w-[68ch] font-sans text-[clamp(0.9375rem,0.9rem+0.25dvw,1.125rem)] leading-[1.5] tracking-normal text-ink-muted">${esc(siteConfig.description)}</p>
 
-      <div class="flex flex-wrap items-center gap-3 rounded-none border border-line bg-surface p-[var(--space-card)]">
+      <div class="flex flex-wrap items-center gap-2.5 rounded-none border border-line-subtle bg-cream p-[var(--space-card)]">
         <input
-          class="min-w-0 flex-[1_1_min(100%,18rem)] rounded-none border border-ink-muted bg-surface px-4 py-2.5 text-right font-mono text-sm text-ink focus:border-ink"
+          class="min-w-0 flex-[1_1_min(100%,18rem)] rounded-none border border-line-subtle bg-surface px-3.5 py-2 text-right font-mono text-sm text-ink focus:border-ink"
           type="text"
           readonly
           aria-label="統合RSSフィードURL"
@@ -698,26 +716,28 @@ export async function buildIndexHtml({
         </div>
       </div>
 
-      <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 font-serif text-xs tracking-[0.04em] text-ink-muted">
-        <span>${bi('確認日時:', 'Checked:')} <time class="font-mono font-normal text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
-        <span>${bi('最新記事日時:', 'Latest:')} <time class="font-mono font-normal text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
-        <span>${bi('自動更新: 毎日', 'Auto-update: Daily')} <span class="font-mono font-normal text-ink">07:37</span>・<span class="font-mono font-normal text-ink">18:17</span> (JST)</span>
-        <a class="font-serif font-normal text-ink underline underline-offset-4 hover:opacity-70" href="labs/">${bi('ラボ別の個別フィードはこちら →', 'Browse per-lab feeds →')}</a>
+      <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 font-sans text-xs text-ink-muted">
+        <span>${bi('確認日時:', 'Checked:')} <time class="font-display font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
+        <span>${bi('最新記事日時:', 'Latest:')} <time class="font-display font-semibold text-ink" data-latest-at datetime="${esc(latestDate.toISOString())}">${esc(updatedJst)}</time> (JST)</span>
+        <span>${bi('自動更新: 毎日', 'Auto-update: Daily')} <span class="font-display font-semibold text-ink">07:37</span>・<span class="font-display font-semibold text-ink">18:17</span> (JST)</span>
+        <a class="font-subhead font-bold text-ink underline underline-offset-2 hover:opacity-70" href="labs/">${bi('ラボ別の個別フィードはこちら →', 'Browse per-lab feeds →')}</a>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const mainHtml = `${renderBenchmarksSection(benchmarks)}
-      <section class="pt-[var(--space-section-y)]" aria-labelledby="recent-heading">
-        <p class="mb-2 font-display text-[clamp(2rem,1.2rem+3.2dvw,3.75rem)] font-medium leading-none tracking-[0.02em] text-ink" aria-hidden="true">TIMELINE</p>
-        <div class="mb-8 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 class="font-serif text-base font-normal tracking-[0.06em] text-ink-muted" id="recent-heading">${bi('最新のAIモデル・リリース情報', 'Latest AI Model & Release Updates')}</h2>
+      <section class="bg-cream py-[var(--space-section-y)]" aria-labelledby="recent-heading">
+        <div class="page-shell mx-auto w-full max-w-[88rem] px-[var(--space-page-x)]">
+          <div class="mb-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span class="font-display text-[clamp(1.0625rem,1rem+0.4dvw,1.25rem)] font-extrabold leading-none uppercase text-ink" aria-hidden="true">WHAT'S NEW</span>
+            <h2 class="font-heading text-[clamp(1.25rem,1.1rem+0.6dvw,1.5rem)] font-extrabold leading-[1.5] text-ink" id="recent-heading">${bi('最新のAIモデル・リリース情報', 'Latest AI Model & Release Updates')}</h2>
+          </div>
+          <div class="fluid-wrap-balance mb-7 flex gap-2" role="group" aria-label="AIラボ別フィルタ">
+            ${filterButtonsHtml}
+          </div>
+          <div class="flex flex-col gap-10" id="entryTimeline">
+            ${dateSectionsHtml}
+          </div>
+          ${dateJumpPopoverHtml}
         </div>
-        <div class="fluid-wrap-balance mb-8 flex gap-2" role="group" aria-label="AIラボ別フィルタ">
-          ${filterButtonsHtml}
-        </div>
-        <div class="flex flex-col gap-10" id="entryTimeline">
-          ${dateSectionsHtml}
-        </div>
-        ${dateJumpPopoverHtml}
       </section>`;
 
   const jsonLd: Record<string, unknown> = {
@@ -792,11 +812,11 @@ export interface BuildLabsHtmlParams {
 }
 
 const LAB_BTN_OUTLINE =
-  'inline-flex min-h-10 cursor-pointer items-center justify-center rounded-none border border-line bg-brand-surface px-3 py-1.5 font-display text-xs font-medium tracking-[0.04em] text-ink transition-colors hover:bg-brand hover:text-on-brand';
+  'inline-flex min-h-9 cursor-pointer items-center justify-center rounded-none bg-brand-surface px-3 py-1.5 font-display text-xs font-semibold uppercase tracking-[0.04em] text-ink transition-opacity hover:opacity-80';
 const LAB_BTN_SUBTLE =
-  'inline-flex min-h-10 cursor-pointer items-center justify-center rounded-none border border-line-subtle bg-canvas px-3 py-1.5 font-display text-xs font-medium tracking-[0.04em] text-ink-muted transition-colors hover:border-ink hover:text-ink';
+  'inline-flex min-h-9 cursor-pointer items-center justify-center rounded-none bg-cream px-3 py-1.5 font-display text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted transition-opacity hover:opacity-75';
 const LAB_BTN_COPY =
-  'ms-auto inline-flex min-h-10 cursor-pointer items-center justify-center rounded-none border border-line bg-surface px-3 py-1.5 font-serif text-xs font-normal text-ink transition-colors hover:bg-brand-surface';
+  'ms-auto inline-flex min-h-9 cursor-pointer items-center justify-center rounded-none bg-band px-3 py-1.5 font-sans text-xs font-normal text-white transition-opacity hover:opacity-80';
 
 /**
  * Render `public/labs/index.html` — Dedicated screen for Per-Lab individual feeds.
@@ -820,29 +840,30 @@ export async function buildLabsHtml({
       const latest = latestItem ? formatJstSlashDateTime(latestItem.publishedAt) : '—';
       const rssJaUrl = `${base}/feeds/${lab.id}.ja.xml`;
       const rssEnUrl = `${base}/feeds/${lab.id}.xml`;
+      const catColor = getBrutusLabCategoryColor(lab.id);
       const previewItemsHtml = items
         .slice(0, 3)
         .map(
           (it) =>
-            `<li class="flex min-w-0 items-baseline gap-2.5"><time class="shrink-0 font-mono text-xs text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatJstSlashDateTime(it.publishedAt))}</time><a class="min-w-0 truncate font-serif underline-offset-4 hover:underline" href="${esc(safeHttpUrl(it.url))}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(it.titleJa || it.title)}</span><span data-lang-text="en" lang="en">${esc(it.title)}</span></a></li>`
+            `<li class="flex min-w-0 items-baseline gap-2.5"><time class="shrink-0 font-display text-xs font-semibold text-ink-muted" datetime="${esc(it.publishedAt.toISOString())}">${esc(formatJstSlashDateTime(it.publishedAt))}</time><a class="min-w-0 truncate font-sans underline-offset-2 hover:underline" href="${esc(safeHttpUrl(it.url))}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(it.titleJa || it.title)}</span><span data-lang-text="en" lang="en">${esc(it.title)}</span></a></li>`
         )
         .join('');
 
       return `
-      <article class="row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-4 overflow-hidden rounded-none border border-line border-t-2 border-t-ink bg-surface p-[var(--space-card)]">
+      <article class="row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-3.5 overflow-hidden rounded-none border-t-4 border-t-(--cat-bg) bg-surface p-[var(--space-card)]" style="--cat-bg: ${esc(catColor.bg)}">
         <div class="flex min-w-0 items-center gap-2.5">
-          <h3 class="min-w-0 truncate font-display text-lg font-medium tracking-[0.02em] text-ink">${esc(lab.name)}</h3>
-          <span class="ms-auto shrink-0 rounded-none border border-line-subtle bg-canvas px-2 py-0.5 font-mono text-xs font-normal text-ink-muted">${items.length}件</span>
+          <h3 class="min-w-0 truncate font-subhead text-base font-bold text-ink">${esc(lab.name)}</h3>
+          <span class="ms-auto shrink-0 rounded-none bg-(--cat-bg) px-2 py-0.5 font-display text-xs font-semibold text-(--cat-fg)" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}">${items.length}件</span>
         </div>
-        <p class="min-w-0 font-serif text-sm leading-[1.6] text-ink-muted">${esc(lab.tagline)}</p>
-        <div class="flex min-w-0 items-center justify-between gap-2 font-serif text-xs text-ink-muted">
-          <span class="min-w-0 truncate">${bi('最新記事:', 'Latest:')} <time class="font-mono"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
-          <a class="shrink-0 font-serif text-ink underline underline-offset-4 hover:opacity-70" href="${esc(safeHttpUrl(lab.homepage))}" target="_blank" rel="noopener noreferrer">${bi('公式ページ ↗', 'Official ↗')}</a>
+        <p class="min-w-0 font-sans text-sm leading-[1.5] text-ink-muted">${esc(lab.tagline)}</p>
+        <div class="flex min-w-0 items-center justify-between gap-2 font-sans text-xs text-ink-muted">
+          <span class="min-w-0 truncate">${bi('最新記事:', 'Latest:')} <time class="font-display font-semibold"${latestItem ? ` datetime="${esc(latestItem.publishedAt.toISOString())}"` : ''}>${esc(latest)}</time></span>
+          <a class="shrink-0 font-subhead font-bold text-ink underline underline-offset-2 hover:opacity-70" href="${esc(safeHttpUrl(lab.homepage))}" target="_blank" rel="noopener noreferrer">${bi('公式ページ ↗', 'Official ↗')}</a>
         </div>
         <ul class="flex min-w-0 flex-col gap-2 border-t border-line-subtle pt-3 text-xs" aria-label="${esc(lab.name)}の最新記事">
           ${previewItemsHtml}
         </ul>
-        <div class="flex min-w-0 flex-wrap gap-2">
+        <div class="flex min-w-0 flex-wrap gap-1.5">
           <a class="${LAB_BTN_OUTLINE}" href="../feeds/${esc(lab.id)}.ja.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.xml" data-href-en="../feeds/${esc(lab.id)}.xml">RSS 2.0</a>
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-ja="../feeds/${esc(lab.id)}.ja.atom.xml" data-href-en="../feeds/${esc(lab.id)}.atom.xml">Atom</a>
           <a class="${LAB_BTN_SUBTLE}" href="../feeds/${esc(lab.id)}.ja.json" data-href-ja="../feeds/${esc(lab.id)}.ja.json" data-href-en="../feeds/${esc(lab.id)}.json">JSON</a>
@@ -854,21 +875,24 @@ export async function buildLabsHtml({
     .join('\n');
 
   const heroExtraHtml = `
-      <p class="mb-3 font-display text-[clamp(2.5rem,1.5rem+4.5dvw,5.5rem)] font-medium leading-none tracking-[0.02em] text-ink" aria-hidden="true">LABS</p>
-      <h1 class="mb-5 font-serif text-[clamp(1.25rem,1.1rem+0.7dvw,1.625rem)] font-normal tracking-[0.06em] text-balance text-ink">${bi('ラボ別フィード一覧', 'Per-Lab Feeds')}</h1>
-      <p class="mb-[clamp(2rem,4dvw,3rem)] max-w-[60ch] font-serif text-[clamp(1.0625rem,0.98rem+0.4dvw,1.25rem)] leading-[2.5] font-normal tracking-[0.1em] text-ink-muted">${bi('特定のAIラボのみを個別に購読したい場合は、以下の各ラボ専用フィード（RSS 2.0 / Atom 1.0 / JSON Feed）または OPML ファイルをご利用ください。', 'Subscribe to individual AI labs via RSS 2.0 / Atom 1.0 / JSON Feed, or import all feeds at once via OPML.')}</p>
-      <div class="flex flex-wrap gap-3">
+      <div class="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span class="font-display text-[clamp(1.1875rem,1rem+0.6dvw,1.5rem)] font-extrabold leading-none uppercase text-ink" aria-hidden="true">DIRECTORY</span>
+        <h1 class="font-heading text-[clamp(1.375rem,1.1rem+0.9dvw,1.75rem)] font-extrabold leading-[1.4] text-balance text-ink">${bi('ラボ別フィード一覧', 'Per-Lab Feeds')}</h1>
+      </div>
+      <p class="mb-6 max-w-[68ch] font-sans text-[clamp(0.9375rem,0.9rem+0.25dvw,1.125rem)] leading-[1.5] tracking-normal text-ink-muted">${bi('特定のAIラボのみを個別に購読したい場合は、以下の各ラボ専用フィード（RSS 2.0 / Atom 1.0 / JSON Feed）または OPML ファイルをご利用ください。', 'Subscribe to individual AI labs via RSS 2.0 / Atom 1.0 / JSON Feed, or import all feeds at once via OPML.')}</p>
+      <div class="flex flex-wrap gap-2.5">
         <a class="${BTN_PRIMARY}" href="../feeds.ja.opml" data-href-ja="../feeds.ja.opml" data-href-en="../feeds.opml" download="frontier-ai-feeds.ja.opml" data-download-ja="frontier-ai-feeds.ja.opml" data-download-en="frontier-ai-feeds.opml" data-text-ja="OPMLで全ラボを一括インポート" data-text-en="Import All Labs (OPML)">OPMLで全ラボを一括インポート</a>
         <a class="${BTN_BASE}" href="../" data-text-ja="← すべてのフィード一覧へ戻る" data-text-en="← Back to All Feeds">← すべてのフィード一覧へ戻る</a>
       </div>
-      <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 font-serif text-xs tracking-[0.04em] text-ink-muted">
-        <span>${bi('確認日時:', 'Checked:')} <time class="font-mono font-normal text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
+      <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 font-sans text-xs text-ink-muted">
+        <span>${bi('確認日時:', 'Checked:')} <time class="font-display font-semibold text-ink" data-checked-at datetime="${esc(checkedAt.toISOString())}">${esc(checkedJst)}</time> (JST)</span>
       </div>${renderExcludedCategoriesNotice(excludedCategories)}`;
 
   const totalSourcesCount = labs.reduce((sum, lab) => sum + (lab.sources?.length ?? 0), 0);
 
   const sourcesDirectoryHtml = labs
     .map((lab) => {
+      const catColor = getBrutusLabCategoryColor(lab.id);
       const labSources = lab.sources ?? [];
       const rowsHtml = labSources
         .map((src) => {
@@ -878,19 +902,20 @@ export async function buildLabsHtml({
           return `
             <li class="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2.5 text-xs">
               <div class="flex min-w-0 items-center gap-2.5">
-                <span class="shrink-0 rounded-none border border-line-subtle bg-canvas px-1.5 py-0.5 font-mono text-[11px] font-normal text-ink-muted">${typeLabel}</span>
-                <span class="min-w-0 font-serif text-ink">${esc(src.label)}</span>
+                <span class="shrink-0 rounded-none bg-surface px-1.5 py-0.5 font-display text-[11px] font-semibold uppercase text-ink-muted">${typeLabel}</span>
+                <span class="min-w-0 font-sans text-ink">${esc(src.label)}</span>
               </div>
-              <a class="min-w-0 truncate text-right font-mono text-ink-muted underline-offset-4 [direction:rtl] hover:text-ink hover:underline" href="${esc(safeHttpUrl(sourceUrl))}" target="_blank" rel="noopener noreferrer"><bdi>${esc(sourceUrl)} ↗</bdi></a>
+              <a class="min-w-0 truncate text-right font-mono text-ink-muted underline-offset-2 [direction:rtl] hover:text-ink hover:underline" href="${esc(safeHttpUrl(sourceUrl))}" target="_blank" rel="noopener noreferrer"><bdi>${esc(sourceUrl)} ↗</bdi></a>
             </li>`;
         })
         .join('');
 
       return `
-        <div class="min-w-0 rounded-none border border-line-subtle bg-surface p-[var(--space-card)]">
-          <div class="mb-3 flex min-w-0 items-center gap-2.5 border-b border-line-subtle pb-2.5">
-            <h3 class="min-w-0 truncate font-display text-base font-medium tracking-[0.02em] text-ink">${esc(lab.name)}</h3>
-            <span class="ms-auto shrink-0 rounded-none border border-line-subtle bg-canvas px-2 py-0.5 font-mono text-xs font-normal text-ink-muted">${labSources.length}ソース</span>
+        <div class="min-w-0 rounded-none bg-cream p-[var(--space-card)]">
+          <div class="mb-3 flex min-w-0 items-center gap-2.5 border-b border-line-subtle pb-2">
+            <span class="inline-block size-2.5 shrink-0 bg-(--cat-bg)" style="--cat-bg: ${esc(catColor.bg)}" aria-hidden="true"></span>
+            <h3 class="min-w-0 truncate font-subhead text-sm font-bold text-ink">${esc(lab.name)}</h3>
+            <span class="ms-auto shrink-0 rounded-none bg-surface px-2 py-0.5 font-display text-xs font-semibold text-ink-muted">${labSources.length}ソース</span>
           </div>
           <ul class="divide-y divide-line-subtle">
             ${rowsHtml}
@@ -900,23 +925,29 @@ export async function buildLabsHtml({
     .join('\n');
 
   const mainHtml = `${renderBenchmarksSection(benchmarks)}
-      <section class="pt-[var(--space-section-y)]" aria-labelledby="labs-heading">
-        <p class="mb-2 font-display text-[clamp(2rem,1.2rem+3.2dvw,3.75rem)] font-medium leading-none tracking-[0.02em] text-ink" aria-hidden="true">DIRECTORY</p>
-        <div class="mb-8 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 class="font-serif text-base font-normal tracking-[0.06em] text-ink-muted" id="labs-heading">${bi(`配信中のAIラボ (${labs.length}社)`, `Tracked AI Labs (${labs.length})`)}</h2>
-        </div>
-        <div class="lab-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-[var(--space-gap)]">
-          ${labCardsHtml}
+      <section class="bg-cream py-[var(--space-section-y)]" aria-labelledby="labs-heading">
+        <div class="page-shell mx-auto w-full max-w-[88rem] px-[var(--space-page-x)]">
+          <div class="mb-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span class="font-display text-[clamp(1.0625rem,1rem+0.4dvw,1.25rem)] font-extrabold leading-none uppercase text-ink" aria-hidden="true">LABS</span>
+            <h2 class="font-heading text-[clamp(1.25rem,1.1rem+0.6dvw,1.5rem)] font-extrabold leading-[1.5] text-ink" id="labs-heading">${bi(`配信中のAIラボ (${labs.length}社)`, `Tracked AI Labs (${labs.length})`)}</h2>
+          </div>
+          <div class="lab-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-[var(--space-gap)]">
+            ${labCardsHtml}
+          </div>
         </div>
       </section>
-      <section class="mt-[clamp(4rem,7dvw,6rem)] border-t border-line pt-[var(--space-section-y)]" aria-labelledby="sources-heading">
-        <p class="mb-2 font-display text-[clamp(2rem,1.2rem+3.2dvw,3.75rem)] font-medium leading-none tracking-[0.02em] text-ink" aria-hidden="true">SOURCES</p>
-        <div class="mb-8 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 class="font-serif text-base font-normal tracking-[0.06em] text-ink-muted" id="sources-heading">${bi(`収集元データソース一覧 (${totalSourcesCount}ソース)`, `Data Sources (${totalSourcesCount})`)}</h2>
-          <p class="font-serif text-xs text-ink-muted">${bi('各AIラボの公式RSS・ブログ・リリースノートから並列収集して統合しています。', 'Aggregated directly from official RSS feeds, blogs, and API changelogs.')}</p>
-        </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] gap-[var(--space-gap)]">
-          ${sourcesDirectoryHtml}
+      <section class="bg-canvas py-[var(--space-section-y)]" aria-labelledby="sources-heading">
+        <div class="page-shell mx-auto w-full max-w-[88rem] px-[var(--space-page-x)]">
+          <div class="mb-6 flex flex-wrap items-baseline justify-between gap-3">
+            <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span class="font-display text-[clamp(1.0625rem,1rem+0.4dvw,1.25rem)] font-extrabold leading-none uppercase text-ink" aria-hidden="true">SOURCES</span>
+              <h2 class="font-heading text-[clamp(1.25rem,1.1rem+0.6dvw,1.5rem)] font-extrabold leading-[1.5] text-ink" id="sources-heading">${bi(`収集元データソース一覧 (${totalSourcesCount}ソース)`, `Data Sources (${totalSourcesCount})`)}</h2>
+            </div>
+            <p class="font-sans text-xs text-ink-muted">${bi('各AIラボの公式RSS・ブログ・リリースノートから並列収集して統合しています。', 'Aggregated directly from official RSS feeds, blogs, and API changelogs.')}</p>
+          </div>
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] gap-[var(--space-gap)]">
+            ${sourcesDirectoryHtml}
+          </div>
         </div>
       </section>`;
 
