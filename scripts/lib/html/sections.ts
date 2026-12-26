@@ -28,18 +28,18 @@ export function renderBenchmarksSection(benchmarks: BenchmarkLink[]): string {
         .map(
           (b) => `
             <li>
-              <a class="group -mx-2 block rounded-lg px-2 py-1.5 no-underline transition-colors hover:bg-surface-muted" href="${esc(safeHttpUrl(b.url))}" target="_blank" rel="noopener noreferrer" title="${esc(b.description)}">
-                <span class="block text-xs font-semibold text-ink transition-colors group-hover:text-brand">${esc(b.name)} ↗</span>
-                <p class="line-clamp-1 text-[11px] text-ink-muted">${esc(b.description)}</p>
+              <a class="group -mx-2 block rounded-none px-2 py-2 no-underline transition-colors hover:bg-brand-surface" href="${esc(safeHttpUrl(b.url))}" target="_blank" rel="noopener noreferrer" title="${esc(b.description)}">
+                <span class="block font-display text-sm font-medium tracking-[0.02em] text-ink underline-offset-4 group-hover:underline">${esc(b.name)} ↗</span>
+                <p class="mt-0.5 line-clamp-1 font-serif text-xs leading-[1.5] text-ink-muted">${esc(b.description)}</p>
               </a>
             </li>`
         )
         .join('\n');
 
       return `
-        <div class="rounded-xl border border-line bg-surface p-3">
-          <h3 class="mb-2 text-xs font-bold text-ink-muted">${bi(category, categoryEn)}</h3>
-          <ul class="flex flex-col gap-1.5">
+        <div class="rounded-none border border-line-subtle bg-surface p-[var(--space-card)]">
+          <h3 class="mb-3 border-b border-line-subtle pb-2 font-serif text-xs font-bold tracking-[0.06em] text-ink-muted">${bi(category, categoryEn)}</h3>
+          <ul class="flex flex-col gap-2">
             ${linksHtml}
           </ul>
         </div>`;
@@ -47,19 +47,20 @@ export function renderBenchmarksSection(benchmarks: BenchmarkLink[]): string {
     .join('\n');
 
   return `
-      <section class="border-b border-line pt-5 pb-5" id="benchmarks" aria-labelledby="benchmarks-heading" data-benchmarks-section>
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-bold text-ink" id="benchmarks-heading">${bi(`モデル比較ベンチマーク早見表 (${benchmarks.length}件)`, `AI Model Benchmarks Quick Reference (${benchmarks.length})`)}</h2>
-          <details class="text-xs text-ink-muted">
-            <summary class="cursor-pointer select-none font-medium text-brand hover:underline">${bi('おすすめのチェック手順', 'How to compare models')}</summary>
-            <ol class="mt-2 list-inside list-decimal space-y-1 rounded-lg border border-line bg-surface p-3 text-ink-muted">
+      <section class="border-b border-line py-[var(--space-section-y)]" id="benchmarks" aria-labelledby="benchmarks-heading" data-benchmarks-section>
+        <p class="mb-2 font-display text-[clamp(2rem,1.2rem+3.2dvw,3.75rem)] font-medium leading-none tracking-[0.02em] text-ink" aria-hidden="true">BENCHMARKS</p>
+        <div class="mb-8 flex flex-wrap items-baseline justify-between gap-3">
+          <h2 class="font-serif text-base font-normal tracking-[0.06em] text-ink-muted" id="benchmarks-heading">${bi(`モデル比較ベンチマーク早見表 (${benchmarks.length}件)`, `AI Model Benchmarks Quick Reference (${benchmarks.length})`)}</h2>
+          <details class="font-serif text-xs text-ink-muted">
+            <summary class="cursor-pointer select-none font-medium text-ink underline-offset-4 hover:underline">${bi('おすすめのチェック手順', 'How to compare models')}</summary>
+            <ol class="mt-3 list-inside list-decimal space-y-2 rounded-none border border-line bg-surface p-5 leading-[1.8] text-ink-muted">
               <li>${bi('まず LMArena と Artificial Analysis で、候補モデルの「総合力・価格・速度」のバランスを把握する。', 'Start with LMArena and Artificial Analysis to compare quality, latency, and API pricing.')}</li>
               <li>${bi('コーディング用途なら BuildBench (旧 CursorBench) を確認し、実務での強さをチェックする。', 'For software engineering, check BuildBench (formerly CursorBench) for real-world coding strength.')}</li>
               <li>${bi('最終的には、候補を2〜3モデルに絞って自分の実務プロンプトで試す。', 'Narrow down to 2-3 finalists and test them on your own production prompts.')}</li>
             </ol>
           </details>
         </div>
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-[var(--space-gap)]">
           ${categoryCardsHtml}
         </div>
       </section>`;
@@ -70,13 +71,13 @@ export function renderExcludedCategoriesNotice(excludedCategories: string[]): st
   const tagsHtml = excludedCategories
     .map(
       (tag) =>
-        `<span class="rounded-md border border-line bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-muted">${esc(tag)}</span>`
+        `<span class="rounded-none border border-line-subtle bg-canvas px-2 py-0.5 font-mono text-[11px] text-ink-muted">${esc(tag)}</span>`
     )
     .join('\n          ');
   return `
-      <details class="mt-3 rounded-lg border border-line bg-surface px-3.5 py-2 text-xs text-ink-muted" data-excluded-tags>
-        <summary class="cursor-pointer select-none font-medium text-ink-muted transition-colors hover:text-ink">${bi(`除外設定：研究・企業PRなど（${excludedCategories.length}タグ）を非表示にしています（対象タグを見る）`, `Filtered out: ${excludedCategories.length} research/PR categories hidden (view tags)`)}</summary>
-        <div class="mt-2.5 flex flex-wrap gap-1.5 border-t border-line pt-2.5">
+      <details class="mt-5 rounded-none border border-line-subtle bg-surface px-4 py-3 font-serif text-xs text-ink-muted" data-excluded-tags>
+        <summary class="cursor-pointer select-none font-normal tracking-[0.04em] text-ink-muted transition-colors hover:text-ink">${bi(`除外設定：研究・企業PRなど（${excludedCategories.length}タグ）を非表示にしています（対象タグを見る）`, `Filtered out: ${excludedCategories.length} research/PR categories hidden (view tags)`)}</summary>
+        <div class="mt-3 flex flex-wrap gap-1.5 border-t border-line-subtle pt-3">
           ${tagsHtml}
         </div>
       </details>`;

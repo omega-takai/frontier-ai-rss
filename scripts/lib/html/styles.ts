@@ -16,7 +16,9 @@ const TAILWIND_INPUT_CSS = `
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+  --font-serif: "Yu Mincho", "YuMincho", "游明朝", "Hiragino Mincho ProN", "Shippori Mincho", "Noto Serif JP", serif;
+  --font-display: "Gill Sans Nova", "Gill Sans", "Gill Sans MT", "Avenir Next", "Helvetica Neue", sans-serif;
+  --font-sans: var(--font-serif);
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-canvas: var(--token-canvas);
@@ -25,30 +27,40 @@ const TAILWIND_INPUT_CSS = `
   --color-ink: var(--token-ink);
   --color-ink-muted: var(--token-ink-muted);
   --color-line: var(--token-line);
+  --color-line-subtle: var(--token-line-subtle);
   --color-brand: var(--token-brand);
+  --color-on-brand: var(--token-on-brand);
   --color-brand-surface: var(--token-brand-surface);
+  --color-danger: var(--token-danger);
 }
 
 @layer base {
   :root {
     color-scheme: light dark;
 
-    --token-canvas-light: #f6f7f9;
-    --token-canvas-dark: #0d1015;
+    /* BAKE INC. palette — Paper Cream / Pure Black / Charcoal / Semantic Danger */
+    --token-canvas-light: #f0f0e9;
+    --token-canvas-dark: #141412;
     --token-surface-light: #ffffff;
-    --token-surface-dark: #161b22;
-    --token-surface-muted-light: #eef1f5;
-    --token-surface-muted-dark: #1f2630;
-    --token-ink-light: #15181e;
-    --token-ink-dark: #eef2f7;
-    --token-ink-muted-light: #525b68;
-    --token-ink-muted-dark: #9aa5b4;
-    --token-line-light: #d7dde5;
-    --token-line-dark: #2b3441;
-    --token-brand-light: #d94e14;
-    --token-brand-dark: #ff7f47;
-    --token-brand-surface-light: #fff1ea;
-    --token-brand-surface-dark: #2a1a13;
+    --token-surface-dark: #1c1c19;
+    --token-surface-muted-light: #e7e7de;
+    --token-surface-muted-dark: #262622;
+    --token-ink-light: #000000;
+    --token-ink-dark: #f0f0e9;
+    --token-ink-muted-light: #424242;
+    --token-ink-muted-dark: #b8b8ae;
+    --token-line-light: #000000;
+    --token-line-dark: #5c5c53;
+    --token-line-subtle-light: #c8c8bc;
+    --token-line-subtle-dark: #383832;
+    --token-brand-light: #000000;
+    --token-brand-dark: #f0f0e9;
+    --token-on-brand-light: #ffffff;
+    --token-on-brand-dark: #141412;
+    --token-brand-surface-light: #e4e4da;
+    --token-brand-surface-dark: #2c2c27;
+    --token-danger-light: #a83232;
+    --token-danger-dark: #e06c6c;
 
     --token-canvas: var(--token-canvas-light);
     --token-surface: var(--token-surface-light);
@@ -56,8 +68,17 @@ const TAILWIND_INPUT_CSS = `
     --token-ink: var(--token-ink-light);
     --token-ink-muted: var(--token-ink-muted-light);
     --token-line: var(--token-line-light);
+    --token-line-subtle: var(--token-line-subtle-light);
     --token-brand: var(--token-brand-light);
+    --token-on-brand: var(--token-on-brand-light);
     --token-brand-surface: var(--token-brand-surface-light);
+    --token-danger: var(--token-danger-light);
+
+    /* Fluid spacing tokens (viewport fallback, enhanced to container units on .page-shell) */
+    --space-page-x: clamp(1.25rem, 4dvw, 4rem);
+    --space-section-y: clamp(2.5rem, 5dvw, 5rem);
+    --space-card: clamp(1.25rem, 2.5dvw, 1.75rem);
+    --space-gap: clamp(1rem, 2.2dvw, 1.75rem);
 
     @media (prefers-color-scheme: dark) {
       --token-canvas: var(--token-canvas-dark);
@@ -66,8 +87,11 @@ const TAILWIND_INPUT_CSS = `
       --token-ink: var(--token-ink-dark);
       --token-ink-muted: var(--token-ink-muted-dark);
       --token-line: var(--token-line-dark);
+      --token-line-subtle: var(--token-line-subtle-dark);
       --token-brand: var(--token-brand-dark);
+      --token-on-brand: var(--token-on-brand-dark);
       --token-brand-surface: var(--token-brand-surface-dark);
+      --token-danger: var(--token-danger-dark);
     }
 
     @supports (color: light-dark(white, black)) {
@@ -77,11 +101,39 @@ const TAILWIND_INPUT_CSS = `
       --token-ink: light-dark(var(--token-ink-light), var(--token-ink-dark));
       --token-ink-muted: light-dark(var(--token-ink-muted-light), var(--token-ink-muted-dark));
       --token-line: light-dark(var(--token-line-light), var(--token-line-dark));
+      --token-line-subtle: light-dark(var(--token-line-subtle-light), var(--token-line-subtle-dark));
       --token-brand: light-dark(var(--token-brand-light), var(--token-brand-dark));
+      --token-on-brand: light-dark(var(--token-on-brand-light), var(--token-on-brand-dark));
       --token-brand-surface: light-dark(var(--token-brand-surface-light), var(--token-brand-surface-dark));
+      --token-danger: light-dark(var(--token-danger-light), var(--token-danger-dark));
     }
 
     accent-color: var(--token-brand);
+  }
+
+  html {
+    font-feature-settings: "palt";
+    word-break: normal;
+    overflow-wrap: break-word;
+    line-break: strict;
+  }
+
+  .page-shell {
+    container-type: inline-size;
+    container-name: page;
+  }
+
+  @supports (width: 1cqi) {
+    .page-shell {
+      --space-page-x: clamp(1.25rem, 4.5cqi, 4rem);
+      --space-card: clamp(1.25rem, 2.5cqi, 1.75rem);
+      --space-gap: clamp(1rem, 2.2cqi, 1.75rem);
+    }
+  }
+
+  .fluid-wrap-balance {
+    flex-wrap: wrap;
+    flex-wrap: balance;
   }
 
   :focus-visible {

@@ -2173,3 +2173,111 @@ test('parseGeminiApiChangelog and parseAwsReleaseNotesHtml extract official API 
   assert.ok(html.includes('Dec 18, 2026 (Fri)'));
   assert.ok(html.includes('AI Model Benchmarks Quick Reference'));
 });
+
+test('BAKE design system tokens, typography, square borders, and flat hierarchy are applied across index and labs HTML', async () => {
+  const sampleItem: FeedItem = {
+    id: 'https://openai.com/index/gpt-6',
+    url: 'https://openai.com/index/gpt-6',
+    title: 'Introducing GPT-6',
+    summary: 'Our newest frontier model.',
+    publishedAt: new Date('2026-12-20T12:00:00Z'),
+    categories: ['Models', 'Deprecation'],
+    matchedTags: ['GPT'],
+    labId: 'openai',
+    labName: 'OpenAI',
+    labHomepage: 'https://openai.com/news',
+  };
+  const labs = [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      tagline: 'GPT / Codex',
+      homepage: 'https://openai.com/news',
+      badgeColor: '#10a37f',
+      sources: [{ type: 'rss' as const, url: 'https://openai.com/news/rss.xml', label: 'OpenAI News RSS' }],
+    },
+  ];
+  const siteConfig = { title: 'Frontier AI RSS Hub', description: 'リード文テスト' };
+  const siteUrl = 'https://omega-takai.github.io/frontier-ai-rss';
+  const benchmarks = [
+    {
+      id: 'arena',
+      name: 'LMArena',
+      url: 'https://arena.ai/leaderboard',
+      category: '2. 総合力・体感品質',
+      description: 'Human preference leaderboard',
+    },
+  ];
+
+  const [indexHtml, labsHtml] = await Promise.all([
+    buildIndexHtml({
+      siteConfig,
+      siteUrl,
+      labs,
+      combinedItems: [sampleItem],
+      latestDate: sampleItem.publishedAt,
+      excludedCategories: ['Research'],
+      benchmarks,
+    }),
+    buildLabsHtml({
+      siteConfig,
+      siteUrl,
+      labs,
+      labItemsMap: new Map([['openai', [sampleItem]]]),
+      excludedCategories: ['Research'],
+      benchmarks,
+    }),
+  ]);
+
+  for (const [label, html] of [
+    ['index.html', indexHtml],
+    ['labs/index.html', labsHtml],
+  ] as const) {
+    // Paper Cream / Pure Black / Charcoal / Semantic Danger palette tokens
+    assert.ok(html.includes('#f0f0e9'), `${label} should include Paper Cream #f0f0e9`);
+    assert.ok(html.includes('#000000'), `${label} should include Pure Black #000000`);
+    assert.ok(html.includes('#424242'), `${label} should include Charcoal #424242`);
+    assert.ok(html.includes('#a83232'), `${label} should include Semantic Danger #a83232`);
+
+    // Typography duo + palt OpenType feature
+    assert.ok(html.includes('font-feature-settings: "palt"'), `${label} should apply palt`);
+    assert.ok(html.includes('YuMincho'), `${label} should include YuMincho serif stack`);
+    assert.ok(html.includes('Gill Sans Nova'), `${label} should include Gill Sans Nova display stack`);
+
+    // Display headings & BAKE airy lead paragraph
+    assert.ok(html.includes('font-display'), `${label} should use font-display utility`);
+    assert.ok(html.includes('leading-[2.5]'), `${label} should use 2.5 fluid lead line-height`);
+    assert.ok(html.includes('tracking-[0.1em]'), `${label} should use 0.1em lead letter-spacing`);
+
+    // Zero breakpoints (pure liquid design using minmax() grids, clamp(), and container units)
+    const classAttrs = [...html.matchAll(/\bclass="([^"]*)"/g)].map((m) => m[1]);
+    for (const cls of classAttrs) {
+      assert.equal(/\b(?:sm|md|lg|xl|2xl):/.test(cls), false, `${label} should not use breakpoint prefixes (found in "${cls}")`);
+    }
+    const styleBlock = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
+    assert.equal(/@media\s*\(\s*(?:min-width|max-width|width\s*>=|width\s*<=)/.test(styleBlock), false, `${label} stylesheet should not contain width-based @media breakpoints`);
+    assert.ok(styleBlock.includes('container-type: inline-size'), `${label} should enable container-type: inline-size`);
+    assert.ok(styleBlock.includes('clamp('), `${label} should use fluid clamp() values`);
+
+    // Square corners (0px) and flat surfaces without decorative rounded pills/cards or heavy default shadows
+    assert.equal(/\brounded-(?:xl|lg|md|full)\b/.test(html), false, `${label} should not retain rounded-* utilities`);
+    assert.equal(/\bshadow-(?:2xs|lg)\b/.test(html), false, `${label} should not retain shadow-2xs/shadow-lg`);
+  }
+
+  // Compiled display font + Deprecation danger token + custom popover shadow + minmax() grids
+  assert.ok(indexHtml.includes('FRONTIER AI'));
+  assert.ok(indexHtml.includes('BENCHMARKS'));
+  assert.ok(indexHtml.includes('TIMELINE'));
+  assert.ok(indexHtml.includes('entry-grid'));
+  assert.ok(indexHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
+  assert.ok(indexHtml.includes('repeat(auto-fit,minmax(min(100%,15rem),1fr))'));
+  assert.ok(indexHtml.includes('border-danger'));
+  assert.ok(indexHtml.includes('text-danger'));
+  assert.ok(indexHtml.includes('shadow-[0_8px_32px_rgba(0,0,0,0.08)]'));
+
+  assert.ok(labsHtml.includes('LABS'));
+  assert.ok(labsHtml.includes('DIRECTORY'));
+  assert.ok(labsHtml.includes('SOURCES'));
+  assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
+  assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,26rem),1fr))'));
+});
