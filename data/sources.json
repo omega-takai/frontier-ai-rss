@@ -272,7 +272,7 @@
         },
         {
           "type": "gemini-api-changelog",
-          "url": "https://aistudio.google.com/docs/changelog",
+          "url": "https://aistudio.google.com/docs/changelog.md",
           "canonicalBaseUrl": "https://aistudio.google.com/docs/changelog",
           "label": "Gemini API Release Notes"
         }
