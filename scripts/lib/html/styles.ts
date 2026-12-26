@@ -189,6 +189,18 @@ const TAILWIND_INPUT_CSS = `
     }
   }
 
+  /* Same-cascade fallback before subgrid so article card tracks align even on older engines */
+  .entry-grid > .entry-row {
+    grid-template-rows: auto auto auto 1fr auto;
+    grid-template-rows: subgrid;
+  }
+
+  /* Guarantee hidden filtered cards leave the subgrid flow cleanly */
+  .entry-row[hidden],
+  .date-section[hidden] {
+    display: none !important;
+  }
+
   /* Auto-hide date section when client-side lab filter hides every entry inside it */
   .date-section:not(:has(.entry-row:not([hidden]))) {
     display: none;

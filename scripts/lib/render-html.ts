@@ -591,22 +591,23 @@ export async function buildIndexHtml({
             : '';
           const safeItemUrl = safeHttpUrl(item.url);
           const safeImgUrl = item.image ? safeHttpUrl(item.image, '') : '';
-          const thumbHtml = safeImgUrl
-            ? `<a class="mb-3.5 block aspect-[4/3] w-full overflow-clip rounded-none bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover transition-opacity hover:opacity-90" src="${esc(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentElement.hidden=true"></a>`
-            : '';
+          const labLabel = shortLabLabel(item.labId, item.labName);
+          const coverHtml = safeImgUrl
+            ? `<a class="block aspect-[4/3] w-full overflow-clip rounded-none bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover transition-opacity hover:opacity-90" src="${esc(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></a>`
+            : `<a class="flex aspect-[4/3] w-full items-end justify-between rounded-none bg-(--cat-bg) p-4 text-(--cat-fg) no-underline transition-opacity hover:opacity-90" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><span class="font-display text-xl font-extrabold leading-none uppercase tracking-[0.04em]">${esc(labLabel)}</span><span class="font-display text-xs font-semibold leading-none uppercase tracking-[0.06em] opacity-80">RELEASE</span></a>`;
           return `
-            <li class="entry-row flex min-w-0 flex-col rounded-none bg-surface p-[var(--space-card)] transition-opacity hover:opacity-95" data-lab="${esc(item.labId)}">
-              ${thumbHtml}
-              <div class="flex min-w-0 flex-1 flex-col">
-                <div class="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                  <span class="inline-flex items-center rounded-none bg-(--cat-bg) px-2.5 py-1 font-display text-xs font-semibold leading-none uppercase tracking-[0.04em] text-(--cat-fg)" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}">${esc(shortLabLabel(item.labId, item.labName))}</span>
-                  <time class="font-display text-[13px] font-semibold leading-none text-ink-muted" data-entry-time datetime="${esc(item.publishedAt.toISOString())}">${esc(itemJst)}</time>
-                </div>
-                <a class="mb-1.5 inline-block font-subhead text-base font-bold leading-[1.45] text-ink underline-offset-2 hover:underline" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
-                ${originalSublineHtml}
-                <p class="line-clamp-3 overflow-clip font-sans text-sm leading-[1.5] text-ink-muted"><span data-lang-text="ja">${esc(summaryJa)}</span><span data-lang-text="en" lang="en">${esc(item.summary)}</span></p>
-                <div class="fluid-wrap-balance mt-auto flex gap-1.5 pt-3">${tagsHtml}</div>
+            <li class="entry-row row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-2.5 rounded-none bg-surface p-[var(--space-card)] transition-opacity hover:opacity-95" data-lab="${esc(item.labId)}">
+              ${coverHtml}
+              <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 self-start">
+                <span class="inline-flex items-center rounded-none bg-(--cat-bg) px-2.5 py-1 font-display text-xs font-semibold leading-none uppercase tracking-[0.04em] text-(--cat-fg)" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}">${esc(labLabel)}</span>
+                <time class="font-display text-[13px] font-semibold leading-none text-ink-muted" data-entry-time datetime="${esc(item.publishedAt.toISOString())}">${esc(itemJst)}</time>
               </div>
+              <div class="min-w-0">
+                <a class="inline-block font-subhead text-base font-bold leading-[1.45] text-ink underline-offset-2 hover:underline" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer"><span data-lang-text="ja">${esc(titleJa)}</span><span data-lang-text="en" lang="en">${esc(item.title)}</span></a>
+                ${originalSublineHtml}
+              </div>
+              <p class="line-clamp-3 overflow-clip font-sans text-sm leading-[1.5] text-ink-muted"><span data-lang-text="ja">${esc(summaryJa)}</span><span data-lang-text="en" lang="en">${esc(item.summary)}</span></p>
+              <div class="fluid-wrap-balance flex gap-1.5 self-end pt-1">${tagsHtml}</div>
             </li>`;
         })
         .join('\n');

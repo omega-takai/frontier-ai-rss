@@ -2269,19 +2269,35 @@ test('BRUTUS design system tokens, typography, category palette, magazine bands,
     assert.ok(html.includes('bg-footer'), `${label} should render footer slate band`);
   }
 
-  // Bilingual magazine section headers + category palette + minmax() liquid grids
+  // Bilingual magazine section headers + category palette + minmax() liquid grids + CSS subgrid alignment
   assert.ok(indexHtml.includes('FEATURE'));
   assert.ok(indexHtml.includes('RECOMMEND'));
   assert.ok(indexHtml.includes("WHAT'S NEW"));
   assert.ok(indexHtml.includes('entry-grid'));
-  assert.ok(indexHtml.includes('aspect-[4/3]') || indexHtml.includes('bg-danger'));
+  assert.ok(indexHtml.includes('entry-row row-span-5'));
+  assert.ok(indexHtml.includes('grid-rows-subgrid'));
+  assert.ok(indexHtml.includes('grid-template-rows: subgrid'));
+  assert.ok(indexHtml.includes('aspect-[4/3]'));
+  assert.ok(indexHtml.includes('RELEASE'));
   assert.ok(indexHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
   assert.ok(indexHtml.includes('repeat(auto-fit,minmax(min(100%,15rem),1fr))'));
   assert.ok(indexHtml.includes('bg-danger'));
 
+  // Image-bearing entry card must remove broken <img> without hiding parent slot (preserving 5-row subgrid)
+  const indexWithImage = await buildIndexHtml({
+    siteConfig,
+    siteUrl,
+    labs,
+    combinedItems: [{ ...sampleItem, image: 'https://example.com/hero.png' }],
+    latestDate: sampleItem.publishedAt,
+  });
+  assert.ok(indexWithImage.includes('onerror="this.remove()"'));
+  assert.equal(indexWithImage.includes('this.parentElement.hidden=true'), false);
+
   assert.ok(labsHtml.includes('DIRECTORY'));
   assert.ok(labsHtml.includes('LABS'));
   assert.ok(labsHtml.includes('SOURCES'));
+  assert.ok(labsHtml.includes('grid-template-rows: subgrid'));
   assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
   assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,26rem),1fr))'));
 });
