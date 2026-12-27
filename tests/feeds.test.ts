@@ -2277,7 +2277,7 @@ test('BRUTUS design system tokens, typography, category palette, magazine bands,
   assert.ok(indexHtml.includes('entry-row row-span-5'));
   assert.ok(indexHtml.includes('grid-rows-subgrid'));
   assert.ok(indexHtml.includes('grid-template-rows: subgrid'));
-  assert.ok(indexHtml.includes('aspect-[4/3]'));
+  assert.ok(indexHtml.includes('aspect-[16/9]'));
   assert.ok(indexHtml.includes('RELEASE'));
   assert.ok(indexHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
   assert.ok(indexHtml.includes('repeat(auto-fit,minmax(min(100%,15rem),1fr))'));
