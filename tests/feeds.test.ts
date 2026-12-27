@@ -34,6 +34,11 @@ import {
   filterItemsByRetention,
   sortAndDedupeItems,
 } from '../scripts/lib/render-feeds.ts';
+import {
+  buildResponsiveCardImageAttrs,
+  CARD_IMAGE_SIZES,
+  resizeCdnImageUrl,
+} from '../scripts/lib/html/utils.ts';
 import { buildIndexHtml, buildLabsHtml } from '../scripts/lib/render-html.ts';
 import { buildRsshubFeedUrl, resetRsshubAvailabilityCache } from '../scripts/lib/rsshub.ts';
 import {
@@ -2300,4 +2305,128 @@ test('BRUTUS design system tokens, typography, category palette, magazine bands,
   assert.ok(labsHtml.includes('grid-template-rows: subgrid'));
   assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,20rem),1fr))'));
   assert.ok(labsHtml.includes('repeat(auto-fill,minmax(min(100%,26rem),1fr))'));
+});
+
+test('resizeCdnImageUrl and buildResponsiveCardImageAttrs optimize supported CDNs and skip unsupported URLs', async () => {
+  // 1. assets.claude.com
+  assert.equal(
+    resizeCdnImageUrl('https://assets.claude.com/abc.jpg?w=2400&h=1260&fit=crop', 800),
+    'https://assets.claude.com/abc.jpg?w=800&h=450&fit=crop'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://assets.claude.com/abc.jpg?rect=438%2C0%2C1125%2C1125&w=2560&q=70&fm=webp&fit=max', 480),
+    'https://assets.claude.com/abc.jpg?rect=438%2C0%2C1125%2C1125&w=480&q=70&fm=webp&fit=max'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://assets.claude.com/bare.jpg', 800),
+    'https://assets.claude.com/bare.jpg?w=800&fit=max'
+  );
+
+  // 2. images.ctfassets.net (caps at original width and scales h proportionally)
+  assert.equal(
+    resizeCdnImageUrl('https://images.ctfassets.net/space/id/hash/img.png?w=1600&h=900&fit=fill', 800),
+    'https://images.ctfassets.net/space/id/hash/img.png?w=800&h=450&fit=fill'
+  );
+  const ctfCappedAttrs = buildResponsiveCardImageAttrs(
+    'https://images.ctfassets.net/space/id/hash/small.png?w=600&h=300&fit=fill'
+  );
+  assert.equal(
+    ctfCappedAttrs.src,
+    'https://images.ctfassets.net/space/id/hash/small.png?w=600&h=300&fit=fill'
+  );
+  assert.equal(
+    ctfCappedAttrs.srcset,
+    'https://images.ctfassets.net/space/id/hash/small.png?w=480&h=240&fit=fill 480w, https://images.ctfassets.net/space/id/hash/small.png?w=600&h=300&fit=fill 800w'
+  );
+
+  // 3. media.x.ai (only /cdn-cgi/image/... routes)
+  assert.equal(
+    resizeCdnImageUrl('https://media.x.ai/cdn-cgi/image/fit=scale-down,onerror=redirect,f=auto/v1/website/a.png', 800),
+    'https://media.x.ai/cdn-cgi/image/width=800,fit=scale-down,onerror=redirect,f=auto/v1/website/a.png'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://media.x.ai/cdn-cgi/image/width=1600,fit=scale-down/v1/website/a.png', 480),
+    'https://media.x.ai/cdn-cgi/image/width=480,fit=scale-down/v1/website/a.png'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://media.x.ai/v1/custom/cover.png', 800),
+    null
+  );
+
+  // 4. about.fb.com / engineering.fb.com (image extensions under /wp-content/uploads/ only)
+  assert.equal(
+    resizeCdnImageUrl('https://about.fb.com/wp-content/uploads/2026/11/hero.png?fit=2064%2C1161', 800),
+    'https://about.fb.com/wp-content/uploads/2026/11/hero.png?fit=800%2C450'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://about.fb.com/wp-content/uploads/2026/11/share.jpg?w=1200', 480),
+    'https://about.fb.com/wp-content/uploads/2026/11/share.jpg?w=480'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://engineering.fb.com/wp-content/uploads/2026/10/Hero.png', 800),
+    'https://engineering.fb.com/wp-content/uploads/2026/10/Hero.png?w=800'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://about.fb.com/wp-content/uploads/2026/12/Header.mp4?w=1200', 800),
+    null
+  );
+
+  // 5. lh3.googleusercontent.com
+  assert.equal(
+    resizeCdnImageUrl('https://lh3.googleusercontent.com/abc123=w528-h297-n-nu-rw-lo', 800),
+    'https://lh3.googleusercontent.com/abc123=w800-h450-n-nu-rw-lo'
+  );
+  assert.equal(
+    resizeCdnImageUrl('https://lh3.googleusercontent.com/abc123=w528', 480),
+    'https://lh3.googleusercontent.com/abc123=w480'
+  );
+
+  // Unsupported / signed CDNs remain untouched
+  const unsupported = [
+    'https://cdn.amazon.science/dims4/default/abc/resize/1200x630!/quality/90/?url=https%3A%2F%2Fexample.com%2Fa.png',
+    'https://storage.googleapis.com/gweb-uniblog-publish-prod/images/thumb.max-600x600.format-webp.webp',
+    'https://cdn.openai.com/mdx-assets/foo/bar.jpg',
+    'https://mistral.ai/cms-media/api/media/file/cover.webp',
+    'https://d2908q01vomqb2.cloudfront.net/abc/header.png',
+    'https://scontent-nrt6-1.xx.fbcdn.net/v/t39/img.png?oh=123&oe=456',
+    'https://grok.com/grok-marketing-site/images/cover.png',
+  ];
+  for (const url of unsupported) {
+    assert.equal(resizeCdnImageUrl(url, 800), null, `expected null for ${url}`);
+    assert.deepEqual(buildResponsiveCardImageAttrs(url), { src: url });
+  }
+
+  // buildIndexHtml emits srcset / sizes / w=800 for supported CDN cards
+  const html = await buildIndexHtml({
+    siteConfig: { title: 'Test Hub', description: 'Test desc' },
+    siteUrl: 'https://example.com',
+    labs: [
+      {
+        id: 'anthropic',
+        name: 'Anthropic',
+        tagline: 'Claude',
+        homepage: 'https://www.anthropic.com',
+        badgeColor: '#b87333',
+      },
+    ],
+    combinedItems: [
+      {
+        id: 'https://claude.com/changelog/test',
+        url: 'https://claude.com/changelog/test',
+        title: 'Claude Code Test',
+        summary: 'Summary text',
+        publishedAt: new Date('2026-12-23T02:09:00Z'),
+        labId: 'anthropic',
+        labName: 'Anthropic',
+        image: 'https://assets.claude.com/f66071070c4701ea2c37fc01b3c0f83623cf29d3.jpg?w=2400&h=1260&fit=crop',
+      },
+    ],
+    latestDate: new Date('2026-12-23T02:09:00Z'),
+  });
+  assert.ok(html.includes('src="https://assets.claude.com/f66071070c4701ea2c37fc01b3c0f83623cf29d3.jpg?w=800&amp;h=450&amp;fit=crop"'));
+  assert.ok(html.includes('srcset="'));
+  assert.ok(html.includes('w=480&amp;h=270&amp;fit=crop 480w'));
+  assert.ok(html.includes('w=800&amp;h=450&amp;fit=crop 800w'));
+  assert.ok(html.includes('w=1200&amp;h=675&amp;fit=crop 1200w'));
+  assert.ok(html.includes(`sizes="${CARD_IMAGE_SIZES}"`));
 });

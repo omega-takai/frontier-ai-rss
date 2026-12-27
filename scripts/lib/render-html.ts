@@ -2,6 +2,7 @@ import { extractTailwindCandidates, getTailwindCompiler } from './html/styles.ts
 import { renderBenchmarksSection, renderExcludedCategoriesNotice } from './html/sections.ts';
 import {
   bi,
+  buildResponsiveCardImageAttrs,
   esc,
   formatEnglishDateWithWeekday,
   formatJapaneseDateWithWeekday,
@@ -592,8 +593,13 @@ export async function buildIndexHtml({
           const safeItemUrl = safeHttpUrl(item.url);
           const safeImgUrl = item.image ? safeHttpUrl(item.image, '') : '';
           const labLabel = shortLabLabel(item.labId, item.labName);
-          const coverHtml = safeImgUrl
-            ? `<a class="block aspect-[16/9] w-full overflow-clip rounded-none bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover transition-opacity hover:opacity-90" src="${esc(safeImgUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></a>`
+          const imgAttrs = safeImgUrl ? buildResponsiveCardImageAttrs(safeImgUrl) : null;
+          const imgExtraAttrs =
+            imgAttrs?.srcset && imgAttrs?.sizes
+              ? ` srcset="${esc(imgAttrs.srcset)}" sizes="${esc(imgAttrs.sizes)}"`
+              : '';
+          const coverHtml = imgAttrs
+            ? `<a class="block aspect-[16/9] w-full overflow-clip rounded-none bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover transition-opacity hover:opacity-90" src="${esc(imgAttrs.src)}"${imgExtraAttrs} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></a>`
             : `<a class="flex aspect-[16/9] w-full items-end justify-between rounded-none bg-(--cat-bg) p-4 text-(--cat-fg) no-underline transition-opacity hover:opacity-90" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><span class="font-display text-xl font-extrabold leading-none uppercase tracking-[0.04em]">${esc(labLabel)}</span><span class="font-display text-xs font-semibold leading-none uppercase tracking-[0.06em] opacity-80">RELEASE</span></a>`;
           return `
             <li class="entry-row row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-2.5 rounded-none bg-surface p-[var(--space-card)] transition-opacity hover:opacity-95" data-lab="${esc(item.labId)}">
