@@ -2430,3 +2430,73 @@ test('resizeCdnImageUrl and buildResponsiveCardImageAttrs optimize supported CDN
   assert.ok(html.includes('w=1200&amp;h=675&amp;fit=crop 1200w'));
   assert.ok(html.includes(`sizes="${CARD_IMAGE_SIZES}"`));
 });
+
+test('render-html isolates header layer, removes heavy scroll effects, sizes card images, and defers offscreen entry grids', async () => {
+  // 5日分×4件（合計20件）を生成し、先頭2セクション（8件）・3セクション目（累計8件<12）は即時描画、
+  // 4セクション目（累計12件>=12）以降にのみ entry-grid-deferred が付与されることを検証
+  const dates = ['2026-12-30', '2026-12-29', '2026-12-28', '2026-12-27', '2026-12-26'];
+  const combinedItems: FeedItem[] = dates.flatMap((date, dIdx) =>
+    Array.from({ length: 4 }, (_, i) => ({
+      id: `https://openai.com/news/${date}-${i}`,
+      url: `https://openai.com/news/${date}-${i}`,
+      title: `Release ${date} #${i}`,
+      summary: 'Summary text',
+      publishedAt: new Date(`${date}T${String(12 - i).padStart(2, '0')}:00:00Z`),
+      labId: 'openai',
+      labName: 'OpenAI',
+      image: dIdx === 0 && i === 0 ? 'https://images.ctfassets.net/space/id/hash/img.png?w=1600&h=900&fit=fill' : undefined,
+    }))
+  );
+
+  const html = await buildIndexHtml({
+    siteConfig: { title: 'Test Hub', description: 'Test desc' },
+    siteUrl: 'https://example.com',
+    labs: [
+      {
+        id: 'openai',
+        name: 'OpenAI',
+        tagline: 'GPT',
+        homepage: 'https://openai.com',
+        badgeColor: '#00c6ac',
+      },
+    ],
+    combinedItems,
+    latestDate: combinedItems[0].publishedAt,
+  });
+
+  const styleBlock = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
+
+  // 1. ヘッダーのペイント封じ込めと独立合成レイヤー隔離
+  assert.ok(html.includes('<header class="site-header">'));
+  assert.ok(styleBlock.includes('.site-header'));
+  assert.ok(styleBlock.includes('contain: layout style paint'));
+  assert.ok(styleBlock.includes('will-change: transform'));
+  assert.ok(styleBlock.includes('overflow-anchor: none'));
+
+  // 2. カバー画像の明示的な固有サイズと封じ込め
+  assert.ok(html.includes('width="800" height="450"'));
+  assert.ok(html.includes('class="entry-cover '));
+  assert.ok(styleBlock.includes('.entry-cover'));
+  assert.ok(styleBlock.includes('contain: layout paint'));
+
+  // 3. 日付ヘッダーから backdrop-blur-xs / 半透明背景が除去され、カードに不要な transition-opacity が無い
+  assert.equal(html.includes('backdrop-blur-xs'), false);
+  assert.equal(html.includes('bg-cream/95'), false);
+  assert.ok(html.includes('sticky top-0 z-10 flex items-center gap-3 bg-cream py-2'));
+  assert.equal(html.includes('transition-opacity hover:opacity-95'), false);
+  assert.equal(html.includes('transition-opacity hover:opacity-90'), false);
+
+  // 4. オフスクリーングリッドのみ content-visibility: auto を適用（先頭はファーストビュー保護）
+  assert.ok(styleBlock.includes('content-visibility: auto'));
+  assert.ok(styleBlock.includes('contain-intrinsic-'));
+
+  const gridTags = [...html.matchAll(/<ul class="entry-grid[^"]*"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(gridTags.length, 5);
+  assert.equal(gridTags[0].includes('entry-grid-deferred'), false);
+  assert.equal(gridTags[1].includes('entry-grid-deferred'), false);
+  assert.equal(gridTags[2].includes('entry-grid-deferred'), false);
+  assert.ok(gridTags[3].includes('entry-grid-deferred'));
+  assert.ok(gridTags[3].includes('--grid-intrinsic-h: 840px'));
+  assert.ok(gridTags[4].includes('entry-grid-deferred'));
+  assert.ok(gridTags[4].includes('--grid-intrinsic-h: 840px'));
+});

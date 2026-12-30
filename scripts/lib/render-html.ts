@@ -72,7 +72,7 @@ async function renderShell({
   <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-none focus:bg-band focus:px-4 focus:py-2.5 focus:font-sans focus:text-sm focus:text-white">${bi('メインコンテンツへスキップ', 'Skip to main content')}</a>
   <div id="copy-status-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <header>
+  <header class="site-header">
     <div class="bg-band text-white">
       <div class="page-shell mx-auto flex w-full max-w-[88rem] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-[var(--space-page-x)] py-3.5">
         <a class="inline-flex min-h-10 items-center font-display text-lg font-extrabold leading-none tracking-[0.06em] uppercase text-white no-underline hover:opacity-80" href="${esc(allHref)}">FRONTIER AI</a>
@@ -361,6 +361,7 @@ async function renderShell({
           });
           var visibleCountsByDate = {};
           var visibleDateCount = 0;
+          var visibleCumulativeCards = 0;
           dateSections.forEach(function (sec) {
             var secRows = sec.querySelectorAll('.entry-row');
             var visibleCount = 0;
@@ -370,11 +371,27 @@ async function renderShell({
               if (show) visibleCount += 1;
             });
             sec.hidden = visibleCount === 0;
+            var grid = sec.querySelector('.entry-grid');
+            if (grid && visibleCount > 0) {
+              // フィルタ後も先頭2セクションまたは累計12枚未満は遅延対象から外し、ファーストビューを保護
+              var shouldDefer = visibleDateCount >= 2 && visibleCumulativeCards >= 12;
+              if (shouldDefer) {
+                grid.classList.add('entry-grid-deferred');
+                var estimatedRows = Math.max(1, Math.ceil(visibleCount / 3));
+                grid.style.setProperty('--grid-intrinsic-h', (estimatedRows * 420) + 'px');
+              } else {
+                grid.classList.remove('entry-grid-deferred');
+                grid.style.removeProperty('--grid-intrinsic-h');
+              }
+            }
             var badge = sec.querySelector('[data-date-count]');
             if (badge) badge.textContent = visibleCount + '件';
             var dKey = sec.getAttribute('data-date');
             if (dKey) visibleCountsByDate[dKey] = visibleCount;
-            if (visibleCount > 0) visibleDateCount += 1;
+            if (visibleCount > 0) {
+              visibleDateCount += 1;
+              visibleCumulativeCards += visibleCount;
+            }
           });
           jumpItems.forEach(function (item) {
             var dKey = item.getAttribute('data-jump-item');
@@ -567,8 +584,20 @@ export async function buildIndexHtml({
     }
   }
 
+  let cumulativeCards = 0;
+  let sectionIdx = 0;
   const dateSectionsHtml = [...groupedByDate.entries()]
     .map(([dateKey, dayItems]) => {
+      // 先頭2セクションまたは累計12枚未満はファーストビュー保護のためオフスクリーン遅延を適用しない
+      const shouldDeferGrid = sectionIdx >= 2 && cumulativeCards >= 12;
+      const estimatedRows = Math.max(1, Math.ceil(dayItems.length / 3));
+      const estimatedHeightPx = estimatedRows * 420;
+      const gridDeferredAttrs = shouldDeferGrid
+        ? ` entry-grid-deferred" style="--grid-intrinsic-h: ${estimatedHeightPx}px"`
+        : '"';
+      sectionIdx += 1;
+      cumulativeCards += dayItems.length;
+
       const headingId = `date-${dateKey}`;
       const humanDateJa = formatJapaneseDateWithWeekday(dateKey);
       const humanDateEn = formatEnglishDateWithWeekday(dateKey);
@@ -599,10 +628,10 @@ export async function buildIndexHtml({
               ? ` srcset="${esc(imgAttrs.srcset)}" sizes="${esc(imgAttrs.sizes)}"`
               : '';
           const coverHtml = imgAttrs
-            ? `<a class="block aspect-[16/9] w-full overflow-clip rounded-none bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover transition-opacity hover:opacity-90" src="${esc(imgAttrs.src)}"${imgExtraAttrs} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></a>`
-            : `<a class="flex aspect-[16/9] w-full items-end justify-between rounded-none bg-(--cat-bg) p-4 text-(--cat-fg) no-underline transition-opacity hover:opacity-90" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><span class="font-display text-xl font-extrabold leading-none uppercase tracking-[0.04em]">${esc(labLabel)}</span><span class="font-display text-xs font-semibold leading-none uppercase tracking-[0.06em] opacity-80">RELEASE</span></a>`;
+            ? `<a class="entry-cover block aspect-[16/9] w-full overflow-clip rounded-none bg-surface-muted" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><img class="size-full object-cover" src="${esc(imgAttrs.src)}"${imgExtraAttrs} width="800" height="450" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></a>`
+            : `<a class="entry-cover flex aspect-[16/9] w-full items-end justify-between rounded-none bg-(--cat-bg) p-4 text-(--cat-fg) no-underline" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}" href="${esc(safeItemUrl)}" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true"><span class="font-display text-xl font-extrabold leading-none uppercase tracking-[0.04em]">${esc(labLabel)}</span><span class="font-display text-xs font-semibold leading-none uppercase tracking-[0.06em] opacity-80">RELEASE</span></a>`;
           return `
-            <li class="entry-row row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-2.5 rounded-none bg-surface p-[var(--space-card)] transition-opacity hover:opacity-95" data-lab="${esc(item.labId)}">
+            <li class="entry-row row-span-5 grid min-w-0 grid-cols-1 grid-rows-subgrid gap-y-2.5 rounded-none bg-surface p-[var(--space-card)]" data-lab="${esc(item.labId)}">
               ${coverHtml}
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 self-start">
                 <span class="inline-flex items-center rounded-none bg-(--cat-bg) px-2.5 py-1 font-display text-xs font-semibold leading-none uppercase tracking-[0.04em] text-(--cat-fg)" style="--cat-bg: ${esc(catColor.bg)}; --cat-fg: ${esc(catColor.fg)}">${esc(labLabel)}</span>
@@ -620,7 +649,7 @@ export async function buildIndexHtml({
 
       return `
         <section class="date-section scroll-mt-4 flex flex-col gap-4" data-date="${esc(dateKey)}" aria-labelledby="${esc(headingId)}">
-          <div class="sticky top-0 z-10 flex items-center gap-3 bg-cream/95 py-2 backdrop-blur-xs">
+          <div class="sticky top-0 z-10 flex items-center gap-3 bg-cream py-2">
             <h3 class="m-0 flex items-center" id="${esc(headingId)}">
               <button
                 type="button"
@@ -638,7 +667,7 @@ export async function buildIndexHtml({
             <span class="date-rule h-px flex-1 bg-line-subtle" aria-hidden="true"></span>
             <span class="shrink-0 rounded-none bg-surface px-2.5 py-1 font-display text-xs font-semibold leading-none text-ink-muted" data-date-count>${dayItems.length}件</span>
           </div>
-          <ul class="entry-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-[var(--space-gap)]">
+          <ul class="entry-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-[var(--space-gap)]${gridDeferredAttrs}>
             ${rowsHtml}
           </ul>
         </section>`;

@@ -195,6 +195,32 @@ const TAILWIND_INPUT_CSS = `
     grid-template-rows: subgrid;
   }
 
+  /* グローバルナビを含むヘッダーを下流タイムラインのタイル破棄・再ペイントから構造的に隔離 */
+  .site-header {
+    contain: layout style paint;
+    will-change: transform;
+    backface-visibility: hidden;
+    overflow-anchor: none;
+  }
+
+  /* 画像の遅延デコードやエラー削除が親 subgrid のトラック計算へ波及しないよう封じ込める */
+  .entry-cover {
+    contain: layout paint;
+  }
+
+  /* ファーストビューより下のカードグリッドのみオフスクリーン描画を遅延し、実測高さを auto で記憶する */
+  .entry-grid-deferred {
+    content-visibility: auto;
+    contain-intrinsic-width: auto none;
+    contain-intrinsic-height: auto var(--grid-intrinsic-h, 420px);
+  }
+
+  @supports not (content-visibility: auto) {
+    .entry-grid-deferred {
+      contain: layout style paint;
+    }
+  }
+
   /* Guarantee hidden filtered cards leave the subgrid flow cleanly */
   .entry-row[hidden],
   .date-section[hidden] {
