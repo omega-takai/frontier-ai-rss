@@ -1,8 +1,12 @@
 {
   "name": "frontier-ai-rss",
-  "version": "1.0.0",
+  "version": "1.4.4",
   "private": true,
   "description": "Automated RSS 2.0 / Atom 1.0 / JSON Feed 1.1 aggregator for Frontier AI Models (OpenAI, Anthropic, Google DeepMind / Gemini, xAI, Amazon, Meta AI, Mistral AI), hosted via GitHub Actions & GitHub Pages.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/omega-takai/frontier-ai-rss.git"
+  },
   "type": "module",
   "packageManager": "pnpm@12.5.1",
   "engines": {

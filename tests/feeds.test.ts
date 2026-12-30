@@ -2500,3 +2500,72 @@ test('render-html isolates header layer, removes heavy scroll effects, sizes car
   assert.ok(gridTags[4].includes('entry-grid-deferred'));
   assert.ok(gridTags[4].includes('--grid-intrinsic-h: 840px'));
 });
+
+test('render-html renders footer copyright, GitHub repository link, and version matching package.json', async () => {
+  const pkg = JSON.parse(await readFile(join(ROOT_DIR, 'package.json'), 'utf8')) as { version: string };
+  assert.equal(pkg.version, '1.4.4');
+
+  const sampleItem: FeedItem = {
+    id: 'https://openai.com/news/footer-test',
+    url: 'https://openai.com/news/footer-test',
+    title: 'Footer test item',
+    summary: 'Summary text',
+    publishedAt: new Date('2026-12-30T00:00:00Z'),
+    labId: 'openai',
+    labName: 'OpenAI',
+  };
+  const labs = [
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      tagline: 'GPT',
+      homepage: 'https://openai.com',
+      badgeColor: '#00c6ac',
+    },
+  ];
+  const [indexHtml, labsHtml] = await Promise.all([
+    buildIndexHtml({
+      siteConfig: { title: 'Test Hub', description: 'Test desc' },
+      siteUrl: 'https://example.com',
+      labs,
+      combinedItems: [sampleItem],
+      latestDate: sampleItem.publishedAt,
+    }),
+    buildLabsHtml({
+      siteConfig: { title: 'Test Hub', description: 'Test desc' },
+      siteUrl: 'https://example.com',
+      labs,
+      labItemsMap: new Map([['openai', [sampleItem]]]),
+    }),
+  ]);
+
+  for (const [label, html] of [
+    ['index.html', indexHtml],
+    ['labs/index.html', labsHtml],
+  ] as const) {
+    assert.ok(html.includes('© OMEGA Takai'), `${label} should include copyright`);
+    assert.ok(
+      html.includes('href="https://github.com/omega-takai/frontier-ai-rss"'),
+      `${label} should link to GitHub repository`
+    );
+    assert.ok(
+      html.includes('target="_blank"') && html.includes('rel="noopener noreferrer"'),
+      `${label} GitHub link should open safely in a new tab`
+    );
+    assert.ok(
+      html.includes(`data-app-version>v${pkg.version}</span>`),
+      `${label} should display version v${pkg.version}`
+    );
+  }
+
+  // appVersion オプション上書き時のフォーマット（v 補完＆エスケープ）を検証
+  const customHtml = await buildIndexHtml({
+    siteConfig: { title: 'Test Hub', description: 'Test desc' },
+    siteUrl: 'https://example.com',
+    labs,
+    combinedItems: [sampleItem],
+    latestDate: sampleItem.publishedAt,
+    appVersion: '2.0.0-<beta>',
+  });
+  assert.ok(customHtml.includes('data-app-version>v2.0.0-&lt;beta&gt;</span>'));
+});

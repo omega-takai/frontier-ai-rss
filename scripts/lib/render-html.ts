@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { extractTailwindCandidates, getTailwindCompiler } from './html/styles.ts';
 import { renderBenchmarksSection, renderExcludedCategoriesNotice } from './html/sections.ts';
 import {
@@ -17,6 +18,15 @@ import type { BenchmarkLink, FeedItem, LabConfig, SiteConfig } from './types.ts'
 
 export { extractTailwindCandidates, formatJstDateKey, formatJstSlashDateTime };
 
+const require = createRequire(import.meta.url);
+// package.json を単一の参照元にしてバージョン表記の更新漏れを防ぐ
+const packageMeta = require('../../package.json') as { version?: string };
+export const DEFAULT_APP_VERSION =
+  typeof packageMeta.version === 'string' && packageMeta.version.trim()
+    ? packageMeta.version.trim()
+    : '0.0.0';
+export const GITHUB_REPO_URL = 'https://github.com/omega-takai/frontier-ai-rss';
+
 type HtmlLabInfo = Pick<LabConfig, 'id' | 'name' | 'tagline' | 'homepage' | 'badgeColor'> &
   Partial<Pick<LabConfig, 'sources'>>;
 type HtmlSiteInfo = Pick<SiteConfig, 'title' | 'description'>;
@@ -31,6 +41,8 @@ interface RenderShellParams {
   heroExtraHtml?: string;
   mainHtml: string;
   jsonLd?: Record<string, unknown>;
+  appVersion?: string;
+  repoUrl?: string;
 }
 
 async function renderShell({
@@ -43,7 +55,11 @@ async function renderShell({
   heroExtraHtml = '',
   mainHtml,
   jsonLd,
+  appVersion = DEFAULT_APP_VERSION,
+  repoUrl = GITHUB_REPO_URL,
 }: RenderShellParams): Promise<string> {
+  const normalizedVersion = appVersion.trim();
+  const versionLabel = normalizedVersion.startsWith('v') ? normalizedVersion : `v${normalizedVersion}`;
   const base = siteUrl.replace(/\/$/, '');
   const canonicalUrl = activePage === 'all' ? `${base}/` : `${base}/labs/`;
   const ogImageUrl = `${base}/og-image.png`;
@@ -109,8 +125,25 @@ async function renderShell({
       </div>
     </div>
     <div class="bg-footer-ink">
-      <div class="page-shell mx-auto flex w-full max-w-[88rem] flex-wrap items-baseline justify-between gap-2 px-[var(--space-page-x)] py-4 text-xs text-white/75">
-        <span class="font-display tracking-[0.04em]">Powered by Node.js <code class="font-mono">feed</code> + Tailwind CSS v4 + GitHub Pages</span>
+      <div class="page-shell mx-auto flex w-full max-w-[88rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-[var(--space-page-x)] py-4 text-xs text-white/75">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="font-display font-semibold tracking-[0.04em] text-white/90">© OMEGA Takai</span>
+          <span class="text-white/35" aria-hidden="true">·</span>
+          <span class="font-display tracking-[0.04em]">Powered by Node.js <code class="font-mono">feed</code> + Tailwind CSS v4 + GitHub Pages</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span class="font-mono text-white/85" data-app-version>${esc(versionLabel)}</span>
+          <a
+            class="inline-flex items-center gap-1.5 font-display font-semibold tracking-[0.04em] text-white/90 no-underline underline-offset-4 transition-colors hover:text-white hover:underline"
+            href="${esc(safeHttpUrl(repoUrl))}"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub repository (omega-takai/frontier-ai-rss)"
+          >
+            <svg class="size-3.5 shrink-0 fill-current" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+            <span>GitHub ↗</span>
+          </a>
+        </div>
       </div>
     </div>
   </footer>
@@ -536,6 +569,8 @@ export interface BuildIndexHtmlParams {
   checkedAt?: Date;
   excludedCategories?: string[];
   benchmarks?: BenchmarkLink[];
+  appVersion?: string;
+  repoUrl?: string;
 }
 
 const BTN_BASE =
@@ -559,6 +594,8 @@ export async function buildIndexHtml({
   checkedAt = new Date(),
   excludedCategories = [],
   benchmarks = [],
+  appVersion,
+  repoUrl,
 }: BuildIndexHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
   const updatedJst = formatJstSlashDateTime(latestDate);
@@ -834,6 +871,8 @@ export async function buildIndexHtml({
     heroExtraHtml,
     mainHtml,
     jsonLd,
+    appVersion,
+    repoUrl,
   });
 }
 
@@ -845,6 +884,8 @@ export interface BuildLabsHtmlParams {
   checkedAt?: Date;
   excludedCategories?: string[];
   benchmarks?: BenchmarkLink[];
+  appVersion?: string;
+  repoUrl?: string;
 }
 
 const LAB_BTN_OUTLINE =
@@ -865,6 +906,8 @@ export async function buildLabsHtml({
   checkedAt = new Date(),
   excludedCategories = [],
   benchmarks = [],
+  appVersion,
+  repoUrl,
 }: BuildLabsHtmlParams): Promise<string> {
   const base = siteUrl.replace(/\/$/, '');
   const checkedJst = formatJstSlashDateTime(checkedAt);
@@ -1059,5 +1102,7 @@ export async function buildLabsHtml({
     heroExtraHtml,
     mainHtml,
     jsonLd,
+    appVersion,
+    repoUrl,
   });
 }
