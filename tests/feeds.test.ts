@@ -25,6 +25,7 @@ import {
   parseGoogleWorkspaceBlogHtml,
   parseGrokPortalHtml,
   parseMetaAiBlogHtml,
+  parseXaiReleaseNotesHtml,
   parseXmlFeed,
 } from '../scripts/lib/parsers.ts';
 import {
@@ -32,6 +33,7 @@ import {
   buildOpml,
   clampFuturePublishedAt,
   filterItemsByRetention,
+  isFarFuturePublishedAt,
   sortAndDedupeItems,
 } from '../scripts/lib/render-feeds.ts';
 import {
@@ -2503,7 +2505,7 @@ test('render-html isolates header layer, removes heavy scroll effects, sizes car
 
 test('render-html renders footer copyright, GitHub repository link, and version matching package.json', async () => {
   const pkg = JSON.parse(await readFile(join(ROOT_DIR, 'package.json'), 'utf8')) as { version: string };
-  assert.equal(pkg.version, '1.4.4');
+  assert.equal(pkg.version, '1.4.5');
 
   const sampleItem: FeedItem = {
     id: 'https://openai.com/news/footer-test',
@@ -2568,4 +2570,73 @@ test('render-html renders footer copyright, GitHub repository link, and version 
     appVersion: '2.0.0-<beta>',
   });
   assert.ok(customHtml.includes('data-app-version>v2.0.0-&lt;beta&gt;</span>'));
+});
+
+test('parseXaiReleaseNotesHtml resolves year rollover accurately and isFarFuturePublishedAt guards anomalous future timestamps', () => {
+  const lab = { id: 'xai', name: 'xAI (Grok / SpaceXSI)' };
+  const canonicalBaseUrl = 'https://docs.grok.com/developers/release-notes';
+
+  const makeEntry = (id: string, title: string, dateLabel: string) => `
+    <div>
+      <div>${dateLabel}</div>
+      <div><h3 id="${id}">${title}</h3><p>Summary for ${title}.</p></div>
+    </div>`;
+
+  // 1. 実際の2027年1月1日時点での年またぎHTML（2026年分が年号省略、2025年分から年号明示）
+  const rolloverHtml = `
+    <h2>December</h2>
+    ${makeEntry('dec-2026', 'Ramp limits', 'December 14')}
+    <h2>November</h2>
+    ${makeEntry('nov-2026', 'grok-build-0.1 end of life', 'November 19')}
+    <h2>January</h2>
+    ${makeEntry('jan-2026', 'Batch API is released', 'January 10')}
+    <h2>December 2025</h2>
+    ${makeEntry('dec-2025', 'Grok Speech to Speech API', 'December 5')}
+  `;
+  const rolloverItems = parseXaiReleaseNotesHtml(rolloverHtml, {
+    canonicalBaseUrl,
+    lab,
+    referenceDate: new Date('2027-01-01T09:17:52Z'),
+  });
+  const byId = new Map(rolloverItems.map((it) => [it.id.split('#')[1], it.publishedAt.toISOString().slice(0, 10)]));
+  assert.equal(byId.get('dec-2026'), '2026-12-14');
+  assert.equal(byId.get('nov-2026'), '2026-11-19');
+  assert.equal(byId.get('jan-2026'), '2026-01-10');
+  assert.equal(byId.get('dec-2025'), '2025-12-05');
+
+  // 2. 2027年1月の新着が先頭に追加された後のHTML
+  const newYearAddedHtml = `
+    <h2>January</h2>
+    ${makeEntry('jan-2027', 'Grok 5 API', 'January 2')}
+    ${rolloverHtml}
+  `;
+  const newYearItems = parseXaiReleaseNotesHtml(newYearAddedHtml, {
+    canonicalBaseUrl,
+    lab,
+    referenceDate: new Date('2027-01-03T00:00:00Z'),
+  });
+  const byIdNewYear = new Map(newYearItems.map((it) => [it.id.split('#')[1], it.publishedAt.toISOString().slice(0, 10)]));
+  assert.equal(byIdNewYear.get('jan-2027'), '2027-01-02');
+  assert.equal(byIdNewYear.get('dec-2026'), '2026-12-14');
+  assert.equal(byIdNewYear.get('nov-2026'), '2026-11-19');
+  assert.equal(byIdNewYear.get('jan-2026'), '2026-01-10');
+  assert.equal(byIdNewYear.get('dec-2025'), '2025-12-05');
+
+  // 3. 明示年号が存在しないHTML断片でも基準日時より未来にならず前年補正される
+  const noExplicitYearHtml = `
+    <h2>December</h2>
+    ${makeEntry('dec-only', 'Late December update', 'December 14')}
+  `;
+  const fallbackItems = parseXaiReleaseNotesHtml(noExplicitYearHtml, {
+    canonicalBaseUrl,
+    lab,
+    referenceDate: new Date('2027-01-01T09:00:00Z'),
+  });
+  assert.equal(fallbackItems.length, 1);
+  assert.equal(fallbackItems[0].publishedAt.toISOString().slice(0, 10), '2026-12-14');
+
+  // 4. isFarFuturePublishedAt の境界検証（24時間未来は許容、72時間未来は異常として検出）
+  const nowMs = Date.parse('2027-01-01T09:00:00Z');
+  assert.equal(isFarFuturePublishedAt(new Date(nowMs + 24 * 60 * 60 * 1000), nowMs), false);
+  assert.equal(isFarFuturePublishedAt(new Date(nowMs + 72 * 60 * 60 * 1000), nowMs), true);
 });

@@ -255,40 +255,73 @@ export interface ParseXaiReleaseNotesOptions {
   canonicalBaseUrl: string;
   lab: LabSummary;
   referenceYear?: number;
+  referenceDate?: Date;
+}
+
+interface ReleaseNoteRawEntry {
+  id: string;
+  title: string;
+  paragraph: string;
+  dateLabel: string;
+}
+
+interface ReleaseNoteSection {
+  monthIndex: number | null;
+  explicitYear: number | null;
+  resolvedYear: number | null;
+  rawEntries: ReleaseNoteRawEntry[];
+}
+
+const DATE_LABEL_RE =
+  /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:,\s*\d{4})?$/i;
+
+const MAX_RELEASE_NOTE_FUTURE_SKEW_MS = 36 * 60 * 60 * 1000;
+
+function parseEntryDateLabel(dateLabel: string, year: number): Date | null {
+  const hasYear = /\b\d{4}\b/.test(dateLabel);
+  return parseDateSafe(hasYear ? `${dateLabel} UTC` : `${dateLabel}, ${year} UTC`);
 }
 
 /**
  * Parse Grok / xAI Developer Release Notes (`https://docs.grok.com/developers/release-notes`).
+ * 年号が省略された月見出し（例: `December`）を、下流の明示年号見出し（例: `December 2025`）からの
+ * 逆算と基準日時（`referenceDate`）による未来日付補正の2パスで正確に年解決する。
  */
 export function parseXaiReleaseNotesHtml(
   htmlText: string,
-  { canonicalBaseUrl, lab, referenceYear = 2026 }: ParseXaiReleaseNotesOptions
+  { canonicalBaseUrl, lab, referenceYear, referenceDate }: ParseXaiReleaseNotesOptions
 ): FeedItem[] {
   const $ = cheerio.load(htmlText);
-  const items: FeedItem[] = [];
+  const resolvedRefDate =
+    referenceDate ??
+    (referenceYear !== undefined ? new Date(Date.UTC(referenceYear, 11, 31, 23, 59, 59)) : new Date());
+  const maxAllowedMs = resolvedRefDate.getTime() + MAX_RELEASE_NOTE_FUTURE_SKEW_MS;
 
-  // Infer current/reference year from sitemap or explicit 4-digit year in page if available, defaulting to 2026
-  let currentYear = referenceYear;
-  let lastMonthIndex: number | null = null;
+  // Pass 1: 月見出しと配下エントリの構造をそのまま収集する
+  const sections: ReleaseNoteSection[] = [];
+  let currentSection: ReleaseNoteSection = {
+    monthIndex: null,
+    explicitYear: null,
+    resolvedYear: null,
+    rawEntries: [],
+  };
 
   $('h2, h3[id]').each((_, el) => {
     const tag = 'tagName' in el ? el.tagName?.toLowerCase() : undefined;
     const $el = $(el);
 
     if (tag === 'h2') {
+      if (currentSection.monthIndex !== null || currentSection.explicitYear !== null || currentSection.rawEntries.length > 0) {
+        sections.push(currentSection);
+      }
       const h2Text = $el.text().replace(/\s+/g, ' ').trim();
-      const yearMatch = /\b(202[4-9])\b/.exec(h2Text);
-      if (yearMatch) {
-        currentYear = Number(yearMatch[1]);
-      }
-      const mIdx = monthIndexFromName(h2Text);
-      if (mIdx !== null) {
-        if (lastMonthIndex !== null && mIdx > lastMonthIndex) {
-          // Reverse chronological list crossed January -> December boundary
-          currentYear -= 1;
-        }
-        lastMonthIndex = mIdx;
-      }
+      const yearMatch = /\b(20\d{2})\b/.exec(h2Text);
+      currentSection = {
+        monthIndex: monthIndexFromName(h2Text),
+        explicitYear: yearMatch ? Number(yearMatch[1]) : null,
+        resolvedYear: null,
+        rawEntries: [],
+      };
       return;
     }
 
@@ -299,37 +332,120 @@ export function parseXaiReleaseNotesHtml(
     const $container = $el.closest('div').parent();
     const paragraph = $el.closest('div').find('p').first().text().replace(/\s+/g, ' ').trim();
 
-    // Look for sibling date label like "October 14" or "September 21, 2026"
+    // 兄弟要素の "October 14" や "September 21, 2026" 形式の日付ラベルを探す
     let dateLabel = '';
     $container.children('div').each((__, child) => {
       const txt = $(child).text().replace(/\s+/g, ' ').trim();
-      if (
-        /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:,\s*\d{4})?$/i.test(
-          txt
-        )
-      ) {
+      if (DATE_LABEL_RE.test(txt)) {
         dateLabel = txt;
       }
     });
 
     if (!dateLabel) return;
-    const hasYear = /\b\d{4}\b/.test(dateLabel);
-    const fullDateStr = hasYear ? `${dateLabel} UTC` : `${dateLabel}, ${currentYear} UTC`;
-    const publishedAt = parseDateSafe(fullDateStr);
-    if (!publishedAt) return;
-
-    const url = `${canonicalBaseUrl.replace(/#.*$/, '')}#${id}`;
-    items.push({
-      id: url,
-      url,
-      title,
-      summary: cleanExcerpt(paragraph, `${lab.name} Developer Release Note: ${title}`),
-      publishedAt,
-      categories: ['Developer Release Notes'],
-      labId: lab.id,
-      labName: lab.name,
-    });
+    currentSection.rawEntries.push({ id, title, paragraph, dateLabel });
   });
+
+  if (currentSection.monthIndex !== null || currentSection.explicitYear !== null || currentSection.rawEntries.length > 0) {
+    sections.push(currentSection);
+  }
+
+  // Pass 2: 各セクションの年を構造的に解決する
+  const firstExplicitIdx = sections.findIndex((sec) => sec.explicitYear !== null);
+
+  if (firstExplicitIdx >= 0) {
+    sections[firstExplicitIdx].resolvedYear = sections[firstExplicitIdx].explicitYear;
+
+    // 明示年号セクションから先頭方向へ逆算（例: 下が December 2025 で上が January なら 2026）
+    for (let i = firstExplicitIdx - 1; i >= 0; i--) {
+      const sec = sections[i];
+      const below = sections[i + 1];
+      const belowYear = below.resolvedYear ?? resolvedRefDate.getUTCFullYear();
+      const belowMonth = below.monthIndex;
+      if (sec.monthIndex !== null && belowMonth !== null && sec.monthIndex < belowMonth) {
+        sec.resolvedYear = belowYear + 1;
+      } else {
+        sec.resolvedYear = belowYear;
+      }
+    }
+
+    // 明示年号セクションから末尾方向へ順算（例: 上が January 2025 で下が December なら 2024）
+    for (let i = firstExplicitIdx + 1; i < sections.length; i++) {
+      const sec = sections[i];
+      if (sec.explicitYear !== null) {
+        sec.resolvedYear = sec.explicitYear;
+        continue;
+      }
+      const above = sections[i - 1];
+      const aboveYear = above.resolvedYear ?? resolvedRefDate.getUTCFullYear();
+      const aboveMonth = above.monthIndex;
+      if (sec.monthIndex !== null && aboveMonth !== null && sec.monthIndex > aboveMonth) {
+        sec.resolvedYear = aboveYear - 1;
+      } else {
+        sec.resolvedYear = aboveYear;
+      }
+    }
+
+    // 先頭側の未明示セクションが基準日時より未来になる場合は前年方向へ安全補正する
+    for (let i = 0; i < firstExplicitIdx; i++) {
+      const sec = sections[i];
+      const sample = sec.rawEntries.find((entry) => !/\b\d{4}\b/.test(entry.dateLabel));
+      if (!sample || sec.resolvedYear === null) continue;
+      let candidate = parseEntryDateLabel(sample.dateLabel, sec.resolvedYear);
+      while (candidate && candidate.getTime() > maxAllowedMs && sec.resolvedYear > 2000) {
+        sec.resolvedYear -= 1;
+        candidate = parseEntryDateLabel(sample.dateLabel, sec.resolvedYear);
+      }
+    }
+  } else {
+    // 明示年号が1つもない HTML 断片向けフォールバック（基準日時ベース＋未来月補正）
+    let currentYear = resolvedRefDate.getUTCFullYear();
+    let lastMonthIndex: number | null = null;
+    for (const sec of sections) {
+      if (sec.monthIndex !== null) {
+        if (lastMonthIndex !== null && sec.monthIndex > lastMonthIndex) {
+          currentYear -= 1;
+        }
+        const sample = sec.rawEntries.find((entry) => !/\b\d{4}\b/.test(entry.dateLabel));
+        if (sample) {
+          let candidate = parseEntryDateLabel(sample.dateLabel, currentYear);
+          while (candidate && candidate.getTime() > maxAllowedMs && currentYear > 2000) {
+            currentYear -= 1;
+            candidate = parseEntryDateLabel(sample.dateLabel, currentYear);
+          }
+        }
+        lastMonthIndex = sec.monthIndex;
+      }
+      sec.resolvedYear = currentYear;
+    }
+  }
+
+  // Pass 3: 確定した年を使って FeedItem を生成する
+  const items: FeedItem[] = [];
+  const baseUrl = canonicalBaseUrl.replace(/#.*$/, '');
+
+  for (const sec of sections) {
+    const year = sec.resolvedYear ?? resolvedRefDate.getUTCFullYear();
+    for (const entry of sec.rawEntries) {
+      const hasYear = /\b\d{4}\b/.test(entry.dateLabel);
+      let publishedAt = parseEntryDateLabel(entry.dateLabel, year);
+      if (!hasYear && publishedAt && publishedAt.getTime() > maxAllowedMs) {
+        publishedAt = parseEntryDateLabel(entry.dateLabel, year - 1);
+      }
+      if (!publishedAt) continue;
+
+      const url = `${baseUrl}#${entry.id}`;
+      items.push({
+        id: url,
+        url,
+        title: entry.title,
+        summary: cleanExcerpt(entry.paragraph, `${lab.name} Developer Release Note: ${entry.title}`),
+        publishedAt,
+        categories: ['Developer Release Notes'],
+        labId: lab.id,
+        labName: lab.name,
+      });
+    }
+  }
 
   return items;
 }

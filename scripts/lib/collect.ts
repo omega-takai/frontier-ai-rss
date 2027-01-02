@@ -86,7 +86,7 @@ const PRIMARY_COLLECTORS: PrimaryCollectorMap = {
     return parseXaiReleaseNotesHtml(html, {
       canonicalBaseUrl: source.canonicalBaseUrl || source.url,
       lab,
-      referenceYear: new Date().getUTCFullYear(),
+      referenceDate: new Date(),
     });
   },
   'google-workspace-blog-html': async (source, lab, fixturesDir) => {

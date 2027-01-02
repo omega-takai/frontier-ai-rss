@@ -35,6 +35,20 @@ function mergeDuplicateFeedItem(target: FeedItem, source: FeedItem): void {
   target.categories = [...mergedCats];
 }
 
+export const MAX_FUTURE_PUBLISH_SKEW_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * タイムゾーン差（既定48時間）を超える異常な未来日付かどうかを判定する。
+ * 年またぎ推定ミス等の過去記事が clampFuturePublishedAt で「今日の新着」に偽装されるのを防ぐ。
+ */
+export function isFarFuturePublishedAt(
+  date: Date,
+  nowMs = Date.now(),
+  maxSkewMs = MAX_FUTURE_PUBLISH_SKEW_MS
+): boolean {
+  return date.getTime() > nowMs + maxSkewMs;
+}
+
 /**
  * Prevent feed timestamps in the future from appearing above current releases by clamping to `nowMs`.
  */

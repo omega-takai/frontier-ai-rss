@@ -10,6 +10,7 @@ import {
   buildOpml,
   clampFuturePublishedAt,
   filterItemsByRetention,
+  isFarFuturePublishedAt,
   sortAndDedupeItems,
 } from './lib/render-feeds.ts';
 import { buildIndexHtml, buildLabsHtml } from './lib/render-html.ts';
@@ -178,6 +179,13 @@ async function main(): Promise<void> {
 
     const filtered: FeedItem[] = [];
     for (const item of rawLabItems) {
+      // 48時間を超える異常な未来日付は「今日の新着」に丸め込まず警告ログを出して除外する
+      if (isFarFuturePublishedAt(item.publishedAt, nowMs)) {
+        const warnMsg = `[${lab.id}] Skipped far-future item (>48h ahead): "${item.title}" (${item.publishedAt.toISOString()})`;
+        console.warn(`  ⚠️ ${warnMsg}`);
+        sourceWarnings.push(warnMsg);
+        continue;
+      }
       const result = evaluateFrontierRelevance(item, config.filter);
       if (result.keep) {
         filtered.push({
