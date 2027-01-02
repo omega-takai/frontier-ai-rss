@@ -5,3 +5,7 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+
+# 脆弱性対応: miniflare / vite-plugin 配下の ws をパッチ済み安定版に固定
+overrides:
+  ws: "8.23.4"

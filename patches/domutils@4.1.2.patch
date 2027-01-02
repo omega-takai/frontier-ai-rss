@@ -1,0 +1,9 @@
+diff --git a/dist/index.js b/dist/index.js
+index 6eef1c90b15693154de6c746d26a8356482483684b619c92bec6da76b04f04d5..c94bef48dd342ef0dafdf0612d4b5e36ecb2765ce6f989664f19fd31c90b5716 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -6,3 +6,4 @@ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
+ //# sourceMappingURL=index.js.map
++export { isTag, isCDATA, isText, isComment, isDocument, hasChildren } from "domhandler";

@@ -2505,7 +2505,7 @@ test('render-html isolates header layer, removes heavy scroll effects, sizes car
 
 test('render-html renders footer copyright, GitHub repository link, and version matching package.json', async () => {
   const pkg = JSON.parse(await readFile(join(ROOT_DIR, 'package.json'), 'utf8')) as { version: string };
-  assert.equal(pkg.version, '1.4.5');
+  assert.equal(pkg.version, '1.4.6');
 
   const sampleItem: FeedItem = {
     id: 'https://openai.com/news/footer-test',
